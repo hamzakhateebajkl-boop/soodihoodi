@@ -969,6 +969,9 @@ html[dir="rtl"] .cart{ transform:translateX(-100%); }
 .ci__m{ font-size:0.7188rem; color:var(--mut); margin-block:3px 6px; }
 /* made to order: the piece has no ready stock, delivery takes 14–21 days */
 .ci__late{ font-size:0.7188rem; line-height:1.5; color:#F5B942; margin-block-end:6px; }
+.pc__late{ margin:0 0 10px; padding:8px 10px; border-radius:8px; background:rgba(245,185,66,0.12); color:#F5B942; font-size:0.8125rem; line-height:1.6; text-align:center; }
+.pc__late[hidden]{ display:none; }
+.brow__late{ font-size:0.75rem; line-height:1.5; color:#F5B942; }
 .cart__late{ display:block; margin-block-start:9px; padding:8px 10px; border-radius:8px; background:rgba(245,185,66,0.12); color:#F5B942; font-size:0.7812rem; line-height:1.6; }
 .ci__qty{ display:inline-flex; align-items:center; gap:2px; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
 .ci__qty button{ width:26px; height:26px; font-size:0.875rem; line-height:1; transition:background .2s; }

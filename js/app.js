@@ -22,6 +22,22 @@
     return left !== undefined && l.qty > left;
   };
   const cartLate = () => state.cart.some(lateLine);
+  // No ready pieces left of this edition and size: the first batch is sold out,
+  // and it can still be ordered from the next one (14–21 days).
+  const soldOut = (edId, size) => {
+    const left = state.stock ? state.stock[edId + "-" + size] : undefined;
+    return left !== undefined && left <= 0;
+  };
+  // Shows or hides the sold-out note on each shop card for the browsed edition and picked size.
+  function markShopLate() {
+    $$(".pc").forEach((card) => {
+      const note = $(".pc__late", card);
+      if (!note) return;
+      const on = soldOut(state.edition, state.picked[card.dataset.p]);
+      note.hidden = !on;
+      note.textContent = on ? t("mtoBadge") : "";
+    });
+  }
 
   const $  = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -165,6 +181,7 @@
     const e = ed(id);
     if (e.comingSoon) { toast(t("soonMsg")); return; }
     state.edition = e.id;
+    markShopLate();
 
     const r = document.documentElement.style;
     r.setProperty("--ed", e.primary);
@@ -468,6 +485,7 @@
             </div>
             <span class="brow__ed">${e[state.lang]}</span>
             <span class="brow__p" dir="ltr">${money(unitPrice("classic", r.size))}</span>
+            ${soldOut(r.ed, r.size) ? `<span class="brow__late">${t("mtoBadge")}</span>` : ""}
           </div>
           <div class="brow__eds" role="group" aria-label="${t("chooseEd")}">
             ${EDITIONS.map(
@@ -868,6 +886,7 @@
         </div>
 
 
+        <p class="pc__late" role="status" hidden></p>
         <button class="btn btn--go btn--full pc__cta" type="button">${t("addToCart")}</button>
       </article>`;
     }).join("");
@@ -884,6 +903,7 @@
           );
           $(".pc__price", card).innerHTML = priceBlock(pid, size);
           setCardShot(card, pid);
+          markShopLate();
         })
       );
 
@@ -894,6 +914,7 @@
       });
     });
 
+    markShopLate();
     observe($$(".pc", grid));
   }
 
@@ -1635,7 +1656,7 @@
     if (typeof STOCK !== "undefined" && STOCK.endpoint && window.fetch) {
       fetch(STOCK.endpoint)
         .then((r) => r.json())
-        .then((d) => { if (d && d.ok && d.left) { state.stock = d.left; renderCart(); } })
+        .then((d) => { if (d && d.ok && d.left) { state.stock = d.left; renderCart(); markShopLate(); renderBuild(); } })
         .catch(() => {});
     }
 

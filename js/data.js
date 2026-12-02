@@ -529,6 +529,7 @@ const T = {
   payError:    { ar: "ما قدرنا نفتح صفحة الدفع. اضغط مرة ثانية ونكمل طلبك على واتساب.",
                  en: "We couldn't open the payment page. Tap again and we'll finish your order on WhatsApp." },
   paidTitle:   { ar: "تم الدفع، طلبك تأكّد ✓",    en: "Payment received. Your order is confirmed ✓" },
+  mtoBadge:    { ar: "خلصت الدفعة الأولى · نصنعها لك خلال 14–21 يوم", en: "First batch sold out · made for you in 14–21 days" },
   mtoLine:     { ar: "تُصنع بالطلب · التوصيل خلال 14–21 يوم", en: "Made to order · delivery in 14–21 days" },
   mtoCart:     { ar: "في سلّتك قطع تُصنع بالطلب، فالطلب كامل يوصلك خلال 14–21 يوم.",
                  en: "Your cart has made-to-order pieces, so the whole order arrives in 14–21 days." },
