@@ -164,6 +164,10 @@ export default {
         try { r = await stockCheck(env); } catch (e) { r = "error: " + String(e && e.message || e).slice(0, 60); }
         return json({ ok: true, ran: true, result: r }, 200, cors);
       }
+      if (url.pathname === "/pay-test") {
+        if (!rateOk("pay:" + ip, PAY_LIMIT)) return json({ error: "rate_limited" }, 429, cors);
+        return payTest(url, env, cors);
+      }
       return json({ ok: true, service: "soodihoodi-chat", telegram: telegramReady(env), replies: !!env.CHAT_KV, pay: !!env.STRIPE_SECRET_KEY, payHook: !!env.STRIPE_WEBHOOK_SECRET }, 200, cors);
     }
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, cors);
@@ -543,6 +547,51 @@ async function pay(request, env, cors) {
   return json({ url: d.url }, 200, cors);
 }
 
+/* ---------- Small test payment ----------
+   GET /pay-test?k=<code> opens a real Stripe payment page for a very small amount, to prove
+   the whole chain (card, webhook, Telegram alert, Shopify order, receipt email) without
+   selling a piece: the Shopify order holds one line with nothing to ship and no stock change.
+   The link stops working after TEST_PAY.until. */
+const TEST_PAY = { code: "153a8433eeca", cur: "OMR", amount: 400, until: Date.UTC(2026, 11, 11) };
+async function payTest(url, env, cors) {
+  if (!env.STRIPE_SECRET_KEY) return json({ error: "pay_not_configured" }, 503, cors);
+  if (url.searchParams.get("k") !== TEST_PAY.code || Date.now() > TEST_PAY.until) return json({ error: "not_found" }, 404, cors);
+  const p = new URLSearchParams(), cur = TEST_PAY.cur.toLowerCase();
+  p.set("mode", "payment");
+  p.set("success_url", PAY.site + "/?paid={CHECKOUT_SESSION_ID}");
+  p.set("cancel_url", PAY.site + "/");
+  p.set("line_items[0][quantity]", "1");
+  p.set("line_items[0][price_data][currency]", cur);
+  p.set("line_items[0][price_data][unit_amount]", String(TEST_PAY.amount));
+  p.set("line_items[0][price_data][product_data][name]", "SoodiHoodi test payment");
+  p.set("line_items[0][price_data][product_data][description]", "Internal test. Nothing is shipped.");
+  p.set("phone_number_collection[enabled]", "true");
+  p.set("branding_settings[display_name]", "SoodiHoodi");
+  p.set("branding_settings[button_color]", "#0B4EA2");
+  for (const k of ["metadata", "payment_intent_data[metadata]"]) {
+    p.set(k + "[brand]", "soodihoodi");
+    p.set(k + "[test]", "1");
+    p.set(k + "[lang]", "en");
+  }
+  p.set("payment_intent_data[description]", "SoodiHoodi test payment");
+  const suffix = env.STRIPE_DESCRIPTOR_SUFFIX === undefined ? "SOODIHOODI" : String(env.STRIPE_DESCRIPTOR_SUFFIX);
+  if (suffix) p.set("payment_intent_data[statement_descriptor_suffix]", suffix.slice(0, 20));
+  let r, d = {};
+  try {
+    r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+      method: "POST",
+      headers: { "authorization": "Bearer " + env.STRIPE_SECRET_KEY, "content-type": "application/x-www-form-urlencoded" },
+      body: p.toString()
+    });
+    d = await r.json().catch(() => ({}));
+  } catch (e) { return json({ error: "pay_unreachable" }, 502, cors); }
+  if (!r.ok || !d.url) {
+    console.log("stripe_error", r.status, JSON.stringify(d.error || d).slice(0, 400));
+    return json({ error: "pay_failed", why: String((d.error && d.error.message) || "").slice(0, 200) }, 502, cors);
+  }
+  return new Response(null, { status: 303, headers: { "Location": d.url, "Cache-Control": "no-store" } });
+}
+
 // Stripe signs each call: header "t=<unix>,v1=<hex hmac-sha256 of 't.body'>".
 async function stripeSigOk(raw, header, secret) {
   let t = "";
@@ -580,7 +629,7 @@ function paidOrderText(s, shop) {
     return `• ${qty || 1} × ${e ? e.en : sku} · ${z ? z.en : ""} (${sku})`;
   });
   return [
-    "💳 PAID ORDER (Stripe)",
+    m.test ? "🧪 TEST PAYMENT (Stripe): nothing to ship" : "💳 PAID ORDER (Stripe)",
     riyadhTime(),
     "",
     "Total: " + payMoney(s.amount_total, s.currency) + (Number(m.pct) ? ` (family discount ${m.pct}%)` : ""),
@@ -594,7 +643,8 @@ function paidOrderText(s, shop) {
     "",
     "Stripe payment: " + (s.payment_intent || s.id),
     shop && shop.name ? "Shopify order " + shop.name + " created" + (shop.how ? " (" + shop.how + ")" : "") + "."
-      : shop && shop.error ? "⚠️ Shopify order NOT created (" + shop.error + "). Create it by hand so the warehouse ships it."
+      : shop && shop.error ? "⚠️ Shopify order NOT created (" + shop.error + ")." + (m.test ? "" : " Create it by hand so the warehouse ships it.")
+      : m.test ? "Shopify order not attempted."
       : "Next: create this order in Shopify so the warehouse ships it."
   ].join("\n").slice(0, 3900);
 }
@@ -701,6 +751,24 @@ function shopOrderInput(s, cur, withPaid, withCustomer) {
     return b;
   };
   let total = 0, paidTotal = 0;
+  if (m.test) {
+    // Test payment: one line with nothing to ship, so no stock moves and the warehouse gets nothing.
+    if (!same) throw new Error("test payment is in " + paid + ", store is in " + cur);
+    total = Number(s.amount_total);
+    const o = {
+      currency: cur,
+      financialStatus: "PAID",
+      lineItems: [{ title: "Test payment (nothing to ship)", quantity: 1, requiresShipping: false, taxable: false, priceSet: bag(total, 0) }],
+      transactions: [{ kind: "SALE", status: "SUCCESS", gateway: "Stripe", amountSet: bag(total, 0) }],
+      note: "TEST payment by card on Stripe: " + payMoney(s.amount_total, s.currency) + ". Payment " + (s.payment_intent || s.id) + ". Nothing to ship.",
+      tags: ["stripe", "TEST"],
+      sourceIdentifier: String(s.id).slice(0, 255),
+      customAttributes: [{ key: "Stripe payment", value: String(s.payment_intent || s.id) }]
+    };
+    if (who.email) o.email = who.email;
+    if (withCustomer && who.email) o.customer = { toUpsert: { email: who.email, firstName: String(who.name || "").trim().split(/\s+/)[0] || "Test", lastName: String(who.name || "").trim().split(/\s+/).slice(1).join(" ") } };
+    return o;
+  }
   const lineItems = String(m.cart || "").split(",").filter(Boolean).map((c) => {
     const [code, q] = c.split(":"), cut = code.lastIndexOf("-"), size = code.slice(cut + 1), qty = Math.floor(Number(q)) || 1;
     const v = SHOP_VARIANTS[code];
