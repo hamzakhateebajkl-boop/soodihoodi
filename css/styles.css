@@ -995,6 +995,22 @@ html[dir="rtl"] .cart{ transform:translateX(-100%); }
   background:rgba(123,224,168,.1); color:#7BE0A8;
 }
 .cart__row--sub{ font-size:0.7812rem; color:var(--mut); margin-block-end:2px; }
+/* discount code row */
+.cart__code{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-block:6px 4px; font-size:0.8125rem; color:var(--mut); }
+.cart__code[hidden]{ display:none; }
+.cart__code-l{ flex:1 1 auto; }
+.cart__code-f{ display:flex; gap:6px; flex:0 1 210px; min-width:0; }
+.cart__code-f input{ flex:1 1 auto; min-width:0; width:100%; min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:rgba(255,255,255,.03); color:var(--txt); font:inherit; font-size:1rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+.cart__code-f input::placeholder{ color:var(--mut); font-weight:500; letter-spacing:0; text-transform:none; opacity:.8; }
+.cart__code-f input:focus-visible{ outline:2px solid var(--ed-acc); outline-offset:1px; }
+.cart__code-f input[aria-invalid="true"]{ border-color:#FF8A80; }
+.cart__code-go{ flex:0 0 auto; min-height:44px; padding:8px 14px; border:1px solid var(--line); border-radius:10px; background:rgba(255,255,255,.06); color:var(--txt); font:inherit; font-weight:700; cursor:pointer; }
+.cart__code-go:hover,.cart__code-go:focus-visible{ border-color:var(--ed-acc); }
+.cart__code-err{ flex:1 0 100%; color:#FF8A80; font-size:0.7812rem; }
+.cart__code-err[hidden],.cart__code-note[hidden]{ display:none; }
+.cart__code-on{ flex:1 1 auto; color:#7BE0A8; font-weight:700; }
+.cart__code-x{ min-height:44px; padding:8px 4px; border:0; background:none; color:var(--mut); font:inherit; text-decoration:underline; cursor:pointer; }
+.cart__code-note{ flex:1 0 100%; color:#F5B942; font-size:0.7812rem; line-height:1.5; }
 .cart__row--sub s{ font-family:var(--body); }
 .cart__split{ font-size:0.75rem; color:var(--mut); margin-block-end:14px; }
 .cart__split b{ color:var(--ed-acc); font-weight:600; }

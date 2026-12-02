@@ -13,8 +13,10 @@
     edition: localStorage.getItem(LS.ed) || DEFAULT_EDITION,
     cart: JSON.parse(localStorage.getItem(LS.cart) || "[]"),
     picked: {}, // productId -> sizeKey
-    stock: null // ready pieces per "edition-size" from the Worker; null = not known
+    stock: null, // ready pieces per "edition-size" from the Worker; null = not known
+    code: ""     // sign-up discount code typed in the cart (OFFER.code)
   };
+  try { state.code = localStorage.getItem("sh_code") || ""; } catch (e) {}
 
   // A cart line that asks for more pieces than are ready: sold as made to order (14–21 days).
   const lateLine = (l) => {
@@ -92,6 +94,15 @@
   // Round to the currency's smallest unit (fils / baisa / halala).
   const rnd = (n) => { const f = 10 ** M().dp; return Math.round(n * f) / f; };
   const ceilUnit = (n) => { const f = 10 ** M().dp; return Math.ceil(Math.round(n * f * 1000) / 1000) / f; };
+  /* One piece after a discount, exactly as the payment page charges it
+     (chat-worker payUnit): three-decimal currencies move in steps of 10 of the
+     smallest unit, rounded down. Keeps the cart total equal to the charge. */
+  const discUnit = (price, pct) => {
+    const dp = M().dp, f = 10 ** dp;
+    let a = Math.round(Math.round(price * f) * (100 - pct) / 100);
+    if (dp === 3) a = Math.floor(a / 10) * 10;
+    return a / f;
+  };
   /* OMR, KWD and BHD always show 3 decimals (40.900), the local norm.
      SAR, AED and QAR show whole numbers, and decimals only when there are some. */
   const money = (n) => {
@@ -283,7 +294,10 @@
   const buildSubtotal = () =>
     state.build.reduce((sum, r) => sum + unitPrice("classic", r.size), 0);
   const buildPct = () => (tierFor(state.build.length) || { pct: 0 }).pct;
-  const buildSaving = () => rnd((buildSubtotal() * buildPct()) / 100);
+  const buildSaving = () => {
+    const pct = buildPct();
+    return pct ? rnd(state.build.reduce((sum, r) => { const u = unitPrice("classic", r.size); return sum + u - discUnit(u, pct); }, 0)) : 0;
+  };
 
   /* One photo per person, cut into slanted slices like a split shirt.
      Slices are placed in physical left-to-right space, so Arabic reverses
@@ -359,7 +373,7 @@
               <span class="pack__who">${who}</span>
             </span>
             <span class="pack__pr">
-              <em dir="ltr">${money(from - rnd((from * pct) / 100))}</em>
+              <em dir="ltr">${money(pk.slots.reduce((n, sz) => n + discUnit(unitPrice("classic", sz), pct), 0))}</em>
               ${pct ? `<s dir="ltr">${money(from)}</s>` : ""}
             </span>
           </span>
@@ -705,6 +719,7 @@
       ["#offerForm", "#offerErr", "#offerNo", "#offerSub"].forEach((s) => { if ($(s)) $(s).hidden = true; });
       $("#offerCodeTxt").textContent = OFFER.code;
       $("#offerDone").hidden = false;
+      setCode(OFFER.code);
       setTimeout(() => $("#offerCode")?.focus(), 50);
     }
     $("#offerCode")?.addEventListener("click", () => {
@@ -980,10 +995,24 @@
   const nextTier = (n) =>
     [...BUNDLE.tiers].reverse().find((t) => t.min > n) || null;
 
-  const bundlePct = () => (tierFor(cartCount()) || { pct: 0 }).pct;
+  const tierPct = () => (tierFor(cartCount()) || { pct: 0 }).pct;
+  /* Sign-up code (OFFER.code): OFFER.pct on an order of OFFER.minPieces or more.
+     It never adds to the family discount: the bigger of the two applies.
+     The Worker checks the code again when it prices the payment. */
+  const codeValid = () => typeof OFFER !== "undefined" && !!OFFER.code && state.code === OFFER.code;
+  const codePct = () => (codeValid() && cartCount() >= (OFFER.minPieces || 2) ? OFFER.pct : 0);
+  const codeWins = () => codePct() > tierPct();
+  const bundlePct = () => Math.max(tierPct(), codePct());
+  function setCode(v) {
+    state.code = v || "";
+    try { if (state.code) localStorage.setItem("sh_code", state.code); else localStorage.removeItem("sh_code"); } catch (e) {}
+    renderCart();
+  }
   const bundleOn = () => bundlePct() > 0;
-  const bundleSaving = () =>
-    rnd((cartSubtotal() * bundlePct()) / 100);
+  const bundleSaving = () => {
+    const pct = bundlePct();
+    return pct ? rnd(state.cart.reduce((sum, l) => { const u = unitPrice(l.pid, l.size); return sum + (u - discUnit(u, pct)) * l.qty; }, 0)) : 0;
+  };
   const cartTotal = () => rnd(cartSubtotal() - bundleSaving());
 
   function bumpCount() {
@@ -993,6 +1022,45 @@
     el.classList.remove("pop");
     void el.offsetWidth;
     el.classList.add("pop");
+  }
+
+  // The discount-code row in the cart: a box to type the code, or the applied code with a way to remove it.
+  let codeDraft = "", codeErr = false;
+  function renderCode() {
+    const el = $("#cartCode");
+    if (!el) return;
+    if (typeof OFFER === "undefined" || !OFFER.code || !state.cart.length) { el.hidden = true; el.innerHTML = ""; return; }
+    el.hidden = false;
+    if (codeValid()) {
+      const min = OFFER.minPieces || 2;
+      const note = cartCount() < min ? tf("codeMin", { n: min }) : codeWins() ? "" : tf("codeSame", { pct: tierPct() });
+      el.innerHTML = `<span class="cart__code-on"><b dir="ltr"></b> ✓</span><button class="cart__code-x" type="button"></button><span class="cart__code-note"></span>`;
+      $("b", el).textContent = OFFER.code;
+      $(".cart__code-x", el).textContent = t("codeRemove");
+      $(".cart__code-x", el).addEventListener("click", () => { codeDraft = ""; codeErr = false; setCode(""); });
+      $(".cart__code-note", el).textContent = note;
+      $(".cart__code-note", el).hidden = !note;
+      return;
+    }
+    el.innerHTML = `<label class="cart__code-l" for="codeIn"></label>
+      <span class="cart__code-f"><input id="codeIn" type="text" dir="ltr" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="cart__code-go" type="button"></button></span>
+      <span class="cart__code-err" role="alert"></span>`;
+    $(".cart__code-l", el).textContent = t("codeLabel");
+    const inp = $("#codeIn", el), err = $(".cart__code-err", el);
+    inp.placeholder = t("codePh");
+    inp.value = codeDraft;
+    $(".cart__code-go", el).textContent = t("codeApply");
+    err.textContent = t("codeBad");
+    err.hidden = !codeErr;
+    const apply = () => {
+      const v = inp.value.trim().toUpperCase();
+      if (!v) return;
+      if (v === OFFER.code) { codeDraft = ""; codeErr = false; setCode(v); }
+      else { codeDraft = inp.value; codeErr = true; err.hidden = false; inp.setAttribute("aria-invalid", "true"); }
+    };
+    inp.addEventListener("input", () => { codeDraft = inp.value; if (codeErr) { codeErr = false; err.hidden = true; inp.removeAttribute("aria-invalid"); } });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } });
+    $(".cart__code-go", el).addEventListener("click", apply);
   }
 
   function renderCart() {
@@ -1050,7 +1118,7 @@
       bEl.hidden = false;
       bEl.className = "cart__bundle cart__bundle--on";
       bEl.textContent =
-        `${tf("bundleOn", { pct: bundlePct() })} — ${t("saved")} ${money(saving)}`;
+        `${codeWins() ? tf("codeOn", { code: OFFER.code, pct: bundlePct() }) : tf("bundleOn", { pct: bundlePct() })} — ${t("saved")} ${money(saving)}`;
       subRow.hidden = false;
       $("#cartSub").textContent = money(sub);
     } else {
@@ -1063,6 +1131,7 @@
         : "";
     }
 
+    renderCode();
     $("#cartTotal").textContent = money(total);
     $("#cartSplit").innerHTML = total && SALLA.instalments
       ? `${t("splitPay")} <b>${money(ceilUnit(total / SALLA.instalments))}</b>`
@@ -1201,7 +1270,8 @@
         body: JSON.stringify({
           cur: state.cur,
           lang: state.lang === "en" ? "en" : "ar",
-          items: state.cart.map((l) => ({ ed: l.ed, size: l.size, qty: l.qty }))
+          items: state.cart.map((l) => ({ ed: l.ed, size: l.size, qty: l.qty })),
+          code: codeValid() ? state.code : ""
         })
       });
       const d = await r.json().catch(() => ({}));
@@ -1225,6 +1295,8 @@
     try { window.history.replaceState(null, "", window.location.pathname + window.location.hash); } catch (e) {}
     if (back) { if (state.cart.length) openCart(true); return; }
     state.cart = [];
+    state.code = "";
+    try { localStorage.removeItem("sh_code"); } catch (e) {}
     save();
     renderCart();
     bumpCount();
@@ -1347,6 +1419,9 @@
     html.lang = lang;
     html.dir = lang === "ar" ? "rtl" : "ltr";
     html.dataset.lang = lang;
+    document.title = lang === "ar"
+      ? "SoodiHoodi — منسوجة بوفاك | هودي بطانية بألوان فريقك"
+      : "SoodiHoodi — Woven with your loyalty | Blanket hoodie in your team's colours";
 
     $$("[data-ar]").forEach((el) => {
       const v = el.dataset[lang];

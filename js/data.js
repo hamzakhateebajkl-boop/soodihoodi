@@ -13,7 +13,7 @@
    --------------------------------------------------------- */
 const SALLA = {
   domain: "",            // e.g. "soodihoodi.salla.sa"  ← leave "" to run in demo mode
-  currency: "OMR",        // base currency (the company is in Oman). Visitors see their own: see MARKETS
+  currency: "OMR",        // base currency. Visitors see their own: see MARKETS
   freeShipping: 0,        // 0 = delivery is always free (since 11 Nov 2026)
   instalments: 0,        // 0 = no "or 4 payments of" line. Set 4 only when Tabby / Tamara is live at checkout
 
@@ -45,7 +45,7 @@ const SHOPIFY = {
   /* DORMANT until the store has a live payment method (gateway or COD
      via a KSA fulfilment partner). Until then checkout goes to WhatsApp.
      To activate: set domain to "yk3hk2-pu.myshopify.com". */
-  domain: "shop.soodihoodi.com",   // opened for ordering 26 Nov 2026 (Hamzeh)
+  domain: "shop.soodihoodi.com",   // opened for ordering 26 Nov 2026
   variants: {
     "classic-zaeem-adult": "53971290620269", "classic-zaeem-kids": "53971290653037", "classic-zaeem-baby": "67757252477293",
     "classic-ameed-adult": "53971290685805", "classic-ameed-kids": "53971290718573", "classic-ameed-baby": "67757252510061",
@@ -121,11 +121,12 @@ const MARKETS = {
    customer. Every element with class "pl" (pre-launch) is removed
    automatically once orders open. (14 Nov 2026: back to "Launching soon".)
    --------------------------------------------------------- */
-const LAUNCH = { opensAt: "2026-11-26T00:00:00+03:00" };   // orders opened 26 Nov 2026 (Hamzeh); null = back to "Launching soon"
+const LAUNCH = { opensAt: "2026-11-26T00:00:00+03:00" };   // orders opened 26 Nov 2026; null = back to "Launching soon"
 
 const OFFER = {
-  enabled: true,      // ON again 23 Nov 2026 (Hamzeh): sign-up code = 15% on FAMILY orders only (Shopify SOODI15: min 2 pieces, once per customer, no stacking with the family discount).
+  enabled: true,      // ON again 23 Nov 2026: sign-up code = 15% on FAMILY orders only (Shopify SOODI15: min 2 pieces, once per customer, no stacking with the family discount).
   pct: 15,
+  minPieces: 2,        // the code needs this many pieces; keep level with chat-worker/worker.js (PAY.code)
   delayMs: 8000,       // let them see the hero first
   code: "SOODI15",
   img: "img/offer-family.webp",  // the whole family, every edition, from the ad campaign     // Shopify discount: 15% off, one use per customer; shown right after sign-up
@@ -471,6 +472,14 @@ const T = {
                  en: "This edition is coming soon — follow us and we'll tell you the moment it drops" },
   /* {pct} is filled from the live BUNDLE tier, so the copy can never drift
      out of sync with the actual discount the cart is applying. */
+  codeLabel:   { ar: "عندك كود خصم؟",            en: "Have a discount code?" },
+  codePh:      { ar: "اكتب الكود",                en: "Enter code" },
+  codeApply:   { ar: "تطبيق",                     en: "Apply" },
+  codeRemove:  { ar: "إزالة",                     en: "Remove" },
+  codeOn:      { ar: "كود {code}: خصم {pct}٪ مطبّق ✓", en: "Code {code}: {pct}% off applied ✓" },
+  codeMin:     { ar: "الكود يشتغل على طلب من {n} قطع أو أكثر.", en: "This code works on orders of {n} or more pieces." },
+  codeSame:    { ar: "خصم العائلة عندك {pct}٪ أصلاً. يُطبَّق الخصم الأكبر.", en: "Your family discount is already {pct}%. The bigger discount applies." },
+  codeBad:     { ar: "الكود غير صحيح.",            en: "This code is not valid." },
   bundleAdd1:  { ar: "أضف قطعة وحدة ووفّر {pct}٪ على الطلب",
                  en: "Add 1 more and save {pct}% on your order" },
   bundleAdd2:  { ar: "أضف قطعتين ووفّر {pct}٪ على الطلب",

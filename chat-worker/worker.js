@@ -29,7 +29,7 @@ const POLL_LIMIT = { perWindow: 150, windowMs: 10 * 60 * 1000 }; // inbox checks
 const SID_RE = /^[A-HJ-NP-Z2-9]{8}$/;                             // chat code shown in Telegram, e.g. #K3F9QZ7A
 const KEEP_SECONDS = 2 * 24 * 60 * 60;                            // team replies are kept for two days
 
-const LAUNCH_AT = null;    // null = launching soon, no date yet (14 Nov 2026). Set Date.parse("YYYY-MM-DDT00:00:00+03:00") when a date is set.
+const LAUNCH_AT = Date.parse("2026-11-26T00:00:00+03:00");   // orders opened 26 Nov 2026. null = launching soon, no date yet. Keep level with js/data.js LAUNCH.opensAt.
 
 const KNOWLEDGE = `
 STORE: SoodiHoodi (soodihoodi.com) — oversized sherpa blanket hoodies in football-terrace colours, for football fans across the GCC and their families. Tagline: منسوجة بوفاك / Woven with your loyalty. An independent brand: NOT official merchandise of any club, federation or player. Editions are inspired by colours only.
@@ -70,9 +70,9 @@ FAMILY DISCOUNT (automatic in the cart, any mix of editions and sizes)
 - 2 pieces: 10% off · 3 or more pieces: 15% off (the most it goes)
 - Ready packs on the site: Family + junior, Family + kid, Family + 2 juniors, Family + junior & kid, Siblings kit. Everyone can wear their own colours.
 
-LAUNCHING SOON: ordering is not open yet and no opening date has been announced. The website is open for browsing and building a family set, and the cart is kept, but checkout stays locked. There are no pre-orders. If someone wants to order, tell them we are launching soon, suggest they leave their pieces in the cart and follow @soodihoodi on Instagram or @soodihoodi.official on TikTok for the opening date. Never give a date. The note below says whether orders are open right now.
+ORDERING: the note below says whether orders are open right now. When orders are open, customers order on soodihoodi.com and pay by card on a secure payment page; payment is always upfront and there are no pre-orders. When orders are NOT open, say we are launching soon, suggest they leave their pieces in the cart and follow @soodihoodi on Instagram or @soodihoodi.official on TikTok for the opening date, and never give a date.
 
-DISCOUNT CODES: the only code is SOODI15, which people get by signing up in the website's welcome window. It gives 15% off a family order of 2 or more pieces, once per customer on their first order. It does NOT work on a single piece, and it does not add on top of the family discount (the bigger one applies, so in practice it lifts a 2-piece order from 10% to 15%). Never invent other codes.
+DISCOUNT CODES: the only code is SOODI15, which people get by signing up in the website's welcome window. It gives 15% off a family order of 2 or more pieces, on their first order. The customer types it in the "Have a discount code?" box in the cart on soodihoodi.com, before paying (there is no code box on the payment page itself). It does NOT work on a single piece, and it does not add on top of the family discount (the bigger one applies, so in practice it lifts a 2-piece order from 10% to 15%). Never invent other codes.
 
 HOW TO ORDER: pick an edition and size on soodihoodi.com, add to the cart, tap checkout and follow the steps. Payment is upfront: Apple Pay, Visa, Mastercard.
 
@@ -436,6 +436,9 @@ const PAY = {
   },
   sizes: { adult: { ar: "كبار", en: "Adults" }, kids: { ar: "ناشئين", en: "Juniors" }, baby: { ar: "أطفال", en: "Kids" } },
   tiers: [{ min: 3, pct: 15 }, { min: 2, pct: 10 }],      // family discount by number of pieces
+  // Sign-up code typed in the cart: `pct` on `min` pieces or more. Never added to the family
+  // discount: the bigger one applies. Keep level with js/data.js (OFFER.code, pct, minPieces).
+  code: { id: "SOODI15", pct: 15, min: 2 },
   countries: ["OM", "SA", "AE", "KW", "QA", "BH"],
   maxLines: 15, maxQty: 20, maxPieces: 30
 };
@@ -465,8 +468,10 @@ function payCart(b) {
     count += qty;
   }
   if (count > PAY.maxPieces) return null;
-  const tier = PAY.tiers.find((t) => count >= t.min);
-  return { cur, lines, count, pct: tier ? tier.pct : 0 };
+  const tier = PAY.tiers.find((t) => count >= t.min), tierPct = tier ? tier.pct : 0;
+  const typed = String((b && b.code) || "").trim().toUpperCase();
+  const codeOn = !!PAY.code && typed === PAY.code.id && count >= PAY.code.min && PAY.code.pct > tierPct;
+  return { cur, lines, count, pct: codeOn ? PAY.code.pct : tierPct, code: codeOn ? PAY.code.id : "" };
 }
 
 function payParams(cart, lang, env) {
@@ -487,7 +492,9 @@ function payParams(cart, lang, env) {
       : `الهودي البطانية الكلاسيكي · ${e.ar} · ${z.ar}`);
     const notes = [];
     if (late.includes(l.ed + "-" + l.size)) notes.push(lang === "en" ? "Made to order: delivery in 14–21 days" : "تُصنع بالطلب: التوصيل خلال 14–21 يوم");
-    if (cart.pct) notes.push(lang === "en" ? `Family discount ${cart.pct}% applied` : `خصم العائلة ${cart.pct}٪ مطبّق`);
+    if (cart.pct) notes.push(cart.code
+      ? (lang === "en" ? `Code ${cart.code}: ${cart.pct}% off applied` : `كود ${cart.code}: خصم ${cart.pct}٪ مطبّق`)
+      : (lang === "en" ? `Family discount ${cart.pct}% applied` : `خصم العائلة ${cart.pct}٪ مطبّق`));
     if (notes.length) p.set(k + "[price_data][product_data][description]", notes.join(" · "));
   });
   if (late.length) p.set("custom_text[submit][message]", lang === "en"
@@ -511,6 +518,7 @@ function payParams(cart, lang, env) {
     p.set(k + "[pct]", String(cart.pct));
     p.set(k + "[lang]", lang);
     if (late.length) p.set(k + "[late]", late.join(",").slice(0, 480));
+    if (cart.code) p.set(k + "[code]", cart.code);
   }
   p.set("payment_intent_data[description]", "SoodiHoodi order · " + code.slice(0, 200));
   const suffix = env.STRIPE_DESCRIPTOR_SUFFIX === undefined ? "SOODIHOODI" : String(env.STRIPE_DESCRIPTOR_SUFFIX);
@@ -632,7 +640,7 @@ function paidOrderText(s, shop) {
     m.test ? "🧪 TEST PAYMENT (Stripe): nothing to ship" : "💳 PAID ORDER (Stripe)",
     riyadhTime(),
     "",
-    "Total: " + payMoney(s.amount_total, s.currency) + (Number(m.pct) ? ` (family discount ${m.pct}%)` : ""),
+    "Total: " + payMoney(s.amount_total, s.currency) + (Number(m.pct) ? (m.code ? ` (code ${m.code}, ${m.pct}%)` : ` (family discount ${m.pct}%)`) : ""),
     ...items,
     ...(m.late ? ["⏳ MADE TO ORDER, promised 14–21 days: " + m.late] : []),
     "",
@@ -799,8 +807,8 @@ function shopOrderInput(s, cur, withPaid, withCustomer) {
     // The order confirmation email looks for the exact words "Made to order" in this title.
     shippingLines: [{ title: m.late ? "Made to order: free delivery in 14–21 days" : "Free delivery (6–10 working days)", code: m.late ? "FREE-MTO" : "FREE", priceSet: bag(0, 0) }],
     transactions: [{ kind: "SALE", status: "SUCCESS", gateway: "Stripe", amountSet: bag(total, paidTotal) }],
-    note: "Paid by card on Stripe: " + paidText + (pct ? ` (family discount ${pct}%)` : "") + ". Payment " + (s.payment_intent || s.id) + "." + (m.late ? " MADE TO ORDER (promised 14–21 days): " + m.late + "." : ""),
-    tags: ["stripe", "site-checkout", "paid-" + paid].concat(m.late ? ["made-to-order"] : []),
+    note: "Paid by card on Stripe: " + paidText + (pct ? (m.code ? ` (code ${m.code}, ${pct}%)` : ` (family discount ${pct}%)`) : "") + ". Payment " + (s.payment_intent || s.id) + "." + (m.late ? " MADE TO ORDER (promised 14–21 days): " + m.late + "." : ""),
+    tags: ["stripe", "site-checkout", "paid-" + paid].concat(m.late ? ["made-to-order"] : [], m.code ? ["code-" + String(m.code).slice(0, 20)] : []),
     sourceIdentifier: String(s.id).slice(0, 255),
     customAttributes: [
       { key: "Stripe payment", value: String(s.payment_intent || s.id) },

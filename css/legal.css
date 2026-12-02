@@ -90,3 +90,10 @@ html[dir="rtl"] .note{border-radius:12px 0 0 12px}
 .tbl--cur{font-size:14px}
 .tbl--cur th,.tbl--cur td{padding:11px 6px}
 .tbl--cur th:first-child,.tbl--cur td:first-child{padding-inline-start:0}
+.tbl--cur th:last-child,.tbl--cur td:last-child{padding-inline-end:0}
+@media (max-width:420px){
+  .tbl--cur{font-size:13px}
+  .tbl--cur th,.tbl--cur td{padding-inline:4px}
+  .tbl--cur th:first-child,.tbl--cur td:first-child{padding-inline-start:0}
+  .tbl--cur th:last-child,.tbl--cur td:last-child{padding-inline-end:0}
+}
