@@ -45,7 +45,7 @@ const SHOPIFY = {
   /* DORMANT until the store has a live payment method (gateway or COD
      via a KSA fulfilment partner). Until then checkout goes to WhatsApp.
      To activate: set domain to "yk3hk2-pu.myshopify.com". */
-  domain: "shop.soodihoodi.com",   // opened for ordering 26 Nov 2026
+  domain: "",   // OFF since 3 Dec 2026: card payment on Stripe is the only way to pay on the site. "shop.soodihoodi.com" would send carts to Shopify's checkout again.
   variants: {
     "classic-zaeem-adult": "53971290620269", "classic-zaeem-kids": "53971290653037", "classic-zaeem-baby": "67757252477293",
     "classic-ameed-adult": "53971290685805", "classic-ameed-kids": "53971290718573", "classic-ameed-baby": "67757252510061",
