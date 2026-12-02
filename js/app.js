@@ -1064,7 +1064,7 @@
     }
 
     $("#cartTotal").textContent = money(total);
-    $("#cartSplit").innerHTML = total
+    $("#cartSplit").innerHTML = total && SALLA.instalments
       ? `${t("splitPay")} <b>${money(ceilUnit(total / SALLA.instalments))}</b>`
       : "";
     const go = $("#checkout");

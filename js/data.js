@@ -15,7 +15,7 @@ const SALLA = {
   domain: "",            // e.g. "soodihoodi.salla.sa"  ← leave "" to run in demo mode
   currency: "OMR",        // base currency (the company is in Oman). Visitors see their own: see MARKETS
   freeShipping: 0,        // 0 = delivery is always free (since 11 Nov 2026)
-  instalments: 4,        // Tabby / Tamara split
+  instalments: 0,        // 0 = no "or 4 payments of" line. Set 4 only when Tabby / Tamara is live at checkout
 
   /* VAT registration in KSA is only mandatory above SAR 375,000 of annual
      taxable turnover (voluntary from SAR 187,500). A brand-new store is
