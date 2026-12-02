@@ -728,7 +728,8 @@ function shopOrderInput(s, cur, withPaid, withCustomer) {
     lineItems,
     shippingAddress: addr,
     billingAddress: addr,
-    shippingLines: [{ title: m.late ? "Free delivery, made to order (14–21 days)" : "Free delivery (6–10 working days)", code: m.late ? "FREE-MTO" : "FREE", priceSet: bag(0, 0) }],
+    // The order confirmation email looks for the exact words "Made to order" in this title.
+    shippingLines: [{ title: m.late ? "Made to order: free delivery in 14–21 days" : "Free delivery (6–10 working days)", code: m.late ? "FREE-MTO" : "FREE", priceSet: bag(0, 0) }],
     transactions: [{ kind: "SALE", status: "SUCCESS", gateway: "Stripe", amountSet: bag(total, paidTotal) }],
     note: "Paid by card on Stripe: " + paidText + (pct ? ` (family discount ${pct}%)` : "") + ". Payment " + (s.payment_intent || s.id) + "." + (m.late ? " MADE TO ORDER (promised 14–21 days): " + m.late + "." : ""),
     tags: ["stripe", "site-checkout", "paid-" + paid].concat(m.late ? ["made-to-order"] : []),
