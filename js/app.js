@@ -1132,10 +1132,100 @@
      Demo mode until SALLA.domain + product sallaIds are filled.
      See README.md → "Wiring this storefront to Salla".
      ========================================================= */
+  // Sends the cart to the team's WhatsApp as a ready-made message.
+  function whatsappOrder() {
+    if (!SALLA.whatsapp) return false;
+    const lines = state.cart.map((l) => {
+      const p = prod(l.pid);
+      const e = ed(l.ed);
+      return `• ${p.ar} — ${e.ar} — ${SIZES[l.size].ar} × ${l.qty} (${money(unitPrice(l.pid, l.size) * l.qty)})`;
+    });
+    const saving = bundleSaving();
+    const msg = [
+      t("waIntro"), "", ...lines, "",
+      `${t("waTotal")}: ${money(cartTotal())}` +
+        (saving ? ` (${t("waBundle")})` : "")
+    ].join("\n");
+    window.open(
+      `https://wa.me/${SALLA.whatsapp}?text=${encodeURIComponent(msg)}`,
+      "_blank", "noopener"
+    );
+    toast(t("waSent"));
+    return true;
+  }
+
+  // Asks the Worker for a Stripe payment page for this cart and goes to it.
+  // The Worker prices the cart itself; only edition, size and quantity are sent.
+  let paying = false, payFailed = false;
+  async function payByCard() {
+    if (paying) return;
+    paying = true;
+    const btn = $("#checkout");
+    if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
+    toast(t("payOpening"));
+    try {
+      const r = await fetch(STRIPE_PAY.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cur: state.cur,
+          lang: state.lang === "en" ? "en" : "ar",
+          items: state.cart.map((l) => ({ ed: l.ed, size: l.size, qty: l.qty }))
+        })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.url && /^https:\/\/checkout\.stripe\.com\//.test(d.url)) { window.location.href = d.url; return; }
+    } catch (e) {}
+    paying = false;
+    payFailed = true;
+    if (btn) { btn.disabled = false; btn.removeAttribute("aria-busy"); }
+    toast(t("payError"));
+  }
+
+  // Back from Stripe: ?paid=<session> after a payment, ?cart=open if they went back.
+  function paymentReturn() {
+    let qs;
+    try { qs = new URLSearchParams(window.location.search); } catch (e) { return; }
+    const paid = qs.get("paid"), back = qs.get("cart") === "open";
+    if (!paid && !back) return;
+    try { window.history.replaceState(null, "", window.location.pathname + window.location.hash); } catch (e) {}
+    if (back) { if (state.cart.length) openCart(true); return; }
+    state.cart = [];
+    save();
+    renderCart();
+    bumpCount();
+    const box = document.createElement("div");
+    box.className = "paid";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-labelledby", "paidTitle");
+    box.innerHTML = `<div class="paid__card">
+        <div class="paid__tick" aria-hidden="true">✓</div>
+        <h3 class="paid__h" id="paidTitle"></h3>
+        <p class="paid__p"></p>
+        <button class="paid__btn" type="button"></button>
+      </div>`;
+    $(".paid__h", box).textContent = t("paidTitle").replace(" ✓", "");
+    $(".paid__p", box).textContent = t("paidBody");
+    $(".paid__btn", box).textContent = t("paidBtn");
+    const close = () => box.remove();
+    $(".paid__btn", box).addEventListener("click", close);
+    box.addEventListener("click", (e) => { if (e.target === box) close(); });
+    document.body.appendChild(box);
+    $(".paid__btn", box).focus();
+  }
+
   function checkout() {
     if (!state.cart.length) return;
     if (!isOpen()) { toast(t("opensSoon")); return; }
     track("InitiateCheckout", state.cart);
+
+    // Card payment on Stripe Checkout (js/data.js → STRIPE_PAY). If the payment
+    // page could not be opened, the next tap sends the order to WhatsApp.
+    if (typeof STRIPE_PAY !== "undefined" && STRIPE_PAY.endpoint) {
+      if (payFailed) { if (whatsappOrder()) return; }
+      else { payByCard(); return; }
+    }
 
     // Tier 0 — Shopify hosted checkout via cart permalink: the whole
     // basket goes straight into payment. Only the checkout page is
@@ -1164,25 +1254,7 @@
 
     // Tier 2 — WhatsApp order: works before Salla exists, and is the
     // multi-item path after (instant links carry one product each).
-    if (SALLA.whatsapp) {
-      const lines = state.cart.map((l) => {
-        const p = prod(l.pid);
-        const e = ed(l.ed);
-        return `• ${p.ar} — ${e.ar} — ${SIZES[l.size].ar} × ${l.qty} (${money(unitPrice(l.pid, l.size) * l.qty)})`;
-      });
-      const saving = bundleSaving();
-      const msg = [
-        t("waIntro"), "", ...lines, "",
-        `${t("waTotal")}: ${money(cartTotal())}` +
-          (saving ? ` (${t("waBundle")})` : "")
-      ].join("\n");
-      window.open(
-        `https://wa.me/${SALLA.whatsapp}?text=${encodeURIComponent(msg)}`,
-        "_blank", "noopener"
-      );
-      toast(t("waSent"));
-      return;
-    }
+    if (whatsappOrder()) return;
 
     // Tier 3 — demo mode: nothing configured yet.
     const order = {
@@ -1522,6 +1594,7 @@
       if ($("#offer").classList.contains("open")) { markOffer("dismissed"); openOffer(false); }
     });
     $("#checkout").addEventListener("click", checkout);
+    paymentReturn();
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if ($("#cart").classList.contains("open") || $("#teamSheet").classList.contains("open")) {

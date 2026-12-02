@@ -122,6 +122,8 @@ export default {
     const url = new URL(request.url);
     // Telegram calls this path directly (no browser, no Origin header).
     if (url.pathname === "/telegram-webhook") return telegramWebhook(request, env);
+    // Stripe calls this path directly after a payment (no browser, no Origin header).
+    if (url.pathname === "/stripe-webhook") return stripeWebhook(request, env);
 
     const origin = request.headers.get("Origin") || "";
     const allowed = ALLOWED_ORIGINS.includes(origin);
@@ -154,10 +156,14 @@ export default {
         try { r = await stockCheck(env); } catch (e) { r = "error: " + String(e && e.message || e).slice(0, 60); }
         return json({ ok: true, ran: true, result: r }, 200, cors);
       }
-      return json({ ok: true, service: "soodihoodi-chat", telegram: telegramReady(env), replies: !!env.CHAT_KV }, 200, cors);
+      return json({ ok: true, service: "soodihoodi-chat", telegram: telegramReady(env), replies: !!env.CHAT_KV, pay: !!env.STRIPE_SECRET_KEY, payHook: !!env.STRIPE_WEBHOOK_SECRET }, 200, cors);
     }
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, cors);
     if (!allowed) return json({ error: "origin_not_allowed" }, 403, cors);
+    if (url.pathname === "/pay") {
+      if (!rateOk("pay:" + ip, PAY_LIMIT)) return json({ error: "rate_limited" }, 429, cors);
+      return pay(request, env, cors);
+    }
     if (!env.ANTHROPIC_API_KEY) return json({ error: "not_configured" }, 500, cors);
 
     if (!rateOk(ip, LIMIT)) return json({ error: "rate_limited" }, 429, cors);
@@ -369,6 +375,215 @@ async function lead(request, env, cors, later) {
     }).catch(() => {}));
   }
   return json({ ok: true }, 200, cors);
+}
+
+/* ---------- Card payment (Stripe Checkout) ----------
+   The site posts the cart to /pay; this Worker prices it itself (the browser
+   is never trusted with amounts), opens a Stripe Checkout page and returns
+   its URL. After payment Stripe calls /stripe-webhook and the team gets the
+   paid order in Telegram.
+   STRIPE_SECRET_KEY      (secret) — restricted key: Checkout Sessions = write
+   STRIPE_WEBHOOK_SECRET  (secret) — signing secret of the /stripe-webhook endpoint
+   STRIPE_DESCRIPTOR_SUFFIX (text, optional) — shown on card statements after the account's prefix
+   Keep PAY.prices, editions, sizes and tiers level with js/data.js. */
+const PAY_LIMIT = { perWindow: 12, windowMs: 10 * 60 * 1000 };   // checkout attempts per visitor IP
+const PAY = {
+  site: "https://soodihoodi.com",
+  prices: {
+    OMR: { adult: 40.9, kids: 34.9, baby: 30.9 },
+    SAR: { adult: 399,  kids: 339,  baby: 299 },
+    AED: { adult: 389,  kids: 329,  baby: 289 },
+    KWD: { adult: 32.5, kids: 27.5, baby: 24.5 },
+    QAR: { adult: 389,  kids: 329,  baby: 289 },
+    BHD: { adult: 39.9, kids: 33.9, baby: 29.9 }
+  },
+  dp: { OMR: 3, SAR: 2, AED: 2, KWD: 3, QAR: 2, BHD: 3 },
+  editions: {
+    zaeem: { ar: "زعيم الدفا",     en: "Za'eem Al-Dafa" },
+    ameed: { ar: "عميد المدرجات",  en: "Ameed Al-Mudarrajat" },
+    raqi:  { ar: "راقي السهرة",    en: "Raqi Al-Sahra" },
+    faris: { ar: "فارس الليل",     en: "Faris Al-Layl" },
+    laith: { ar: "ليث الشتا",      en: "Laith Al-Shita" }
+  },
+  sizes: { adult: { ar: "كبار", en: "Adults" }, kids: { ar: "ناشئين", en: "Juniors" }, baby: { ar: "أطفال", en: "Kids" } },
+  tiers: [{ min: 3, pct: 15 }, { min: 2, pct: 10 }],      // family discount by number of pieces
+  countries: ["OM", "SA", "AE", "KW", "QA", "BH"],
+  maxLines: 15, maxQty: 20, maxPieces: 30
+};
+
+// Price of one piece in the currency's smallest unit, after the family discount.
+// Stripe wants three-decimal currencies (OMR, KWD, BHD) in steps of 10; rounded down,
+// so the customer never pays more than the cart showed.
+function payUnit(cur, size, pct) {
+  const dp = PAY.dp[cur];
+  let amt = Math.round(Math.round(PAY.prices[cur][size] * 10 ** dp) * (100 - pct) / 100);
+  if (dp === 3) amt = Math.floor(amt / 10) * 10;
+  return amt;
+}
+
+// Checks the cart and returns { lines, count, pct } or null.
+function payCart(b) {
+  const cur = String((b && b.cur) || "").toUpperCase();
+  const items = Array.isArray(b && b.items) ? b.items : [];
+  if (!PAY.prices[cur] || !items.length || items.length > PAY.maxLines) return null;
+  const lines = [];
+  let count = 0;
+  for (const it of items) {
+    const ed = String((it && it.ed) || ""), size = String((it && it.size) || ""), qty = Math.floor(Number(it && it.qty));
+    if (!Object.prototype.hasOwnProperty.call(PAY.editions, ed) || !Object.prototype.hasOwnProperty.call(PAY.prices[cur], size)) return null;
+    if (!(qty >= 1 && qty <= PAY.maxQty)) return null;
+    lines.push({ ed, size, qty });
+    count += qty;
+  }
+  if (count > PAY.maxPieces) return null;
+  const tier = PAY.tiers.find((t) => count >= t.min);
+  return { cur, lines, count, pct: tier ? tier.pct : 0 };
+}
+
+function payParams(cart, lang, env) {
+  const p = new URLSearchParams();
+  const cur = cart.cur.toLowerCase();
+  p.set("mode", "payment");
+  p.set("success_url", PAY.site + "/?paid={CHECKOUT_SESSION_ID}");
+  p.set("cancel_url", PAY.site + "/?cart=open");
+  p.set("locale", lang === "en" ? "en" : "auto");
+  cart.lines.forEach((l, i) => {
+    const k = `line_items[${i}]`, e = PAY.editions[l.ed], z = PAY.sizes[l.size];
+    p.set(k + "[quantity]", String(l.qty));
+    p.set(k + "[price_data][currency]", cur);
+    p.set(k + "[price_data][unit_amount]", String(payUnit(cart.cur, l.size, cart.pct)));
+    p.set(k + "[price_data][product_data][name]", lang === "en"
+      ? `Classic Blanket Hoodie · ${e.en} · ${z.en}`
+      : `الهودي البطانية الكلاسيكي · ${e.ar} · ${z.ar}`);
+    if (cart.pct) p.set(k + "[price_data][product_data][description]", lang === "en"
+      ? `Family discount ${cart.pct}% applied`
+      : `خصم العائلة ${cart.pct}٪ مطبّق`);
+  });
+  PAY.countries.forEach((c, i) => p.set(`shipping_address_collection[allowed_countries][${i}]`, c));
+  p.set("shipping_options[0][shipping_rate_data][type]", "fixed_amount");
+  p.set("shipping_options[0][shipping_rate_data][display_name]", lang === "en" ? "Free delivery, 6–10 working days" : "توصيل مجاني خلال 6–10 أيام عمل");
+  p.set("shipping_options[0][shipping_rate_data][fixed_amount][amount]", "0");
+  p.set("shipping_options[0][shipping_rate_data][fixed_amount][currency]", cur);
+  p.set("phone_number_collection[enabled]", "true");
+  // The Stripe account belongs to the operating company; the payment page shows the brand.
+  p.set("branding_settings[display_name]", "SoodiHoodi");
+  p.set("branding_settings[button_color]", "#0B4EA2");
+  const code = cart.lines.map((l) => `${l.ed}-${l.size}:${l.qty}`).join(",").slice(0, 480);
+  for (const k of ["metadata", "payment_intent_data[metadata]"]) {
+    p.set(k + "[brand]", "soodihoodi");
+    p.set(k + "[cart]", code);
+    p.set(k + "[pct]", String(cart.pct));
+    p.set(k + "[lang]", lang);
+  }
+  p.set("payment_intent_data[description]", "SoodiHoodi order · " + code.slice(0, 200));
+  const suffix = env.STRIPE_DESCRIPTOR_SUFFIX === undefined ? "SOODIHOODI" : String(env.STRIPE_DESCRIPTOR_SUFFIX);
+  if (suffix) p.set("payment_intent_data[statement_descriptor_suffix]", suffix.slice(0, 20));
+  return p;
+}
+
+async function pay(request, env, cors) {
+  if (!env.STRIPE_SECRET_KEY) return json({ error: "pay_not_configured" }, 503, cors);
+  let b;
+  try { b = await request.json(); } catch (e) { return json({ error: "bad_json" }, 400, cors); }
+  const cart = payCart(b);
+  if (!cart) return json({ error: "bad_cart" }, 400, cors);
+  const lang = b.lang === "en" ? "en" : "ar";
+  let r, d = {};
+  try {
+    r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+      method: "POST",
+      headers: { "authorization": "Bearer " + env.STRIPE_SECRET_KEY, "content-type": "application/x-www-form-urlencoded" },
+      body: payParams(cart, lang, env).toString()
+    });
+    d = await r.json().catch(() => ({}));
+  } catch (e) {
+    console.log("stripe_unreachable", String(e && e.message || e).slice(0, 200));
+    return json({ error: "pay_unreachable" }, 502, cors);
+  }
+  if (!r.ok || !d.url) {
+    console.log("stripe_error", r.status, JSON.stringify(d.error || d).slice(0, 400));
+    return json({ error: "pay_failed" }, 502, cors);
+  }
+  return json({ url: d.url }, 200, cors);
+}
+
+// Stripe signs each call: header "t=<unix>,v1=<hex hmac-sha256 of 't.body'>".
+async function stripeSigOk(raw, header, secret) {
+  let t = "";
+  const sigs = [];
+  String(header || "").split(",").forEach((part) => {
+    const i = part.indexOf("=");
+    const k = part.slice(0, i).trim(), v = part.slice(i + 1).trim();
+    if (k === "t") t = v; else if (k === "v1") sigs.push(v);
+  });
+  if (!t || !sigs.length || Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(t + "." + raw)));
+  const hex = Array.from(mac).map((x) => x.toString(16).padStart(2, "0")).join("");
+  return sigs.some((s) => {
+    if (s.length !== hex.length) return false;
+    let diff = 0;
+    for (let i = 0; i < hex.length; i++) diff |= s.charCodeAt(i) ^ hex.charCodeAt(i);
+    return diff === 0;
+  });
+}
+
+function payMoney(amount, cur) {
+  const c = String(cur || "").toUpperCase(), dp = PAY.dp[c] === undefined ? 2 : PAY.dp[c];
+  return (Number(amount || 0) / 10 ** dp).toFixed(dp) + " " + c;
+}
+
+function paidOrderText(s) {
+  const m = s.metadata || {};
+  const who = s.customer_details || {};
+  const ship = (s.collected_information && s.collected_information.shipping_details) || s.shipping_details || {};
+  const a = ship.address || who.address || {};
+  const items = String(m.cart || "").split(",").filter(Boolean).map((c) => {
+    const [sku, qty] = c.split(":"), cut = sku.lastIndexOf("-");
+    const e = PAY.editions[sku.slice(0, cut)], z = PAY.sizes[sku.slice(cut + 1)];
+    return `• ${qty || 1} × ${e ? e.en : sku} · ${z ? z.en : ""} (${sku})`;
+  });
+  return [
+    "💳 PAID ORDER (Stripe)",
+    riyadhTime(),
+    "",
+    "Total: " + payMoney(s.amount_total, s.currency) + (Number(m.pct) ? ` (family discount ${m.pct}%)` : ""),
+    ...items,
+    "",
+    "Name: " + (ship.name || who.name || "-"),
+    "Phone: " + (who.phone || "-"),
+    "Email: " + (who.email || "-"),
+    "Address: " + [a.line1, a.line2, a.city, a.state, a.postal_code, a.country].filter(Boolean).join(", "),
+    "",
+    "Stripe payment: " + (s.payment_intent || s.id),
+    "Next: create this order in Shopify so the warehouse ships it."
+  ].join("\n").slice(0, 3900);
+}
+
+async function stripeWebhook(request, env) {
+  if (request.method !== "POST" || !env.STRIPE_WEBHOOK_SECRET) return new Response("not configured", { status: 400 });
+  const raw = await request.text();
+  if (!(await stripeSigOk(raw, request.headers.get("Stripe-Signature"), env.STRIPE_WEBHOOK_SECRET))) return new Response("bad signature", { status: 400 });
+  let ev;
+  try { ev = JSON.parse(raw); } catch (e) { return new Response("bad json", { status: 400 }); }
+  const ok = new Response("ok");
+  if (ev.type !== "checkout.session.completed" && ev.type !== "checkout.session.async_payment_succeeded") return ok;
+  const s = (ev.data && ev.data.object) || {};
+  // The Stripe account also takes payments for other stores: only our own sessions count.
+  if (!s.metadata || s.metadata.brand !== "soodihoodi" || s.payment_status !== "paid") return ok;
+  if (env.CHAT_KV) {
+    if (await env.CHAT_KV.get("paid:" + s.id)) return ok;      // Stripe may deliver the same event twice
+    await env.CHAT_KV.put("paid:" + s.id, JSON.stringify({ at: Date.now(), cart: s.metadata.cart, total: s.amount_total, cur: s.currency }), { expirationTtl: 180 * 24 * 3600 });
+  }
+  if (telegramReady(env)) {
+    const d = await tg(env, "sendMessage", { chat_id: env.TELEGRAM_CHAT_ID, text: paidOrderText(s), disable_web_page_preview: true }).catch(() => null);
+    // No alert delivered: let Stripe retry rather than lose a paid order silently.
+    if (!d || !d.ok) {
+      if (env.CHAT_KV) await env.CHAT_KV.delete("paid:" + s.id);
+      return new Response("alert failed", { status: 500 });
+    }
+  }
+  return ok;
 }
 
 const SHOPIFY_API = "2026-10";

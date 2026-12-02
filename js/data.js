@@ -56,6 +56,20 @@ const SHOPIFY = {
 };
 
 /* ---------------------------------------------------------
+   CARD PAYMENT (Stripe Checkout)
+   When `endpoint` is set, Checkout posts the cart to the chat Worker's
+   /pay, which prices it and returns a Stripe payment page. Shopify's
+   checkout is skipped. If the payment page cannot be opened, the next
+   tap on Checkout sends the order to WhatsApp instead, so it is never
+   lost. Set endpoint "" to go back to the Shopify checkout above.
+   Prices and discounts are repeated in chat-worker/worker.js (PAY):
+   change them in both places.
+   --------------------------------------------------------- */
+const STRIPE_PAY = {
+  endpoint: "https://soodihoodi-chat.hamzakhateebajkl.workers.dev/pay"
+};
+
+/* ---------------------------------------------------------
    CURRENCY BY COUNTRY
    Base currency is OMR. A visitor sees prices in their own GCC
    currency, picked from their IP country (Cloudflare lookup via the
@@ -500,6 +514,13 @@ const T = {
   waTotal:     { ar: "الإجمالي",                 en: "Total" },
   waBundle:    { ar: "بعد خصم العائلة 15٪",      en: "after 15% family discount" },
   waSent:      { ar: "فتحنا لك واتساب لإكمال الطلب 🟢", en: "Opening WhatsApp to complete your order 🟢" },
+  payOpening:  { ar: "نفتح لك صفحة الدفع الآمن…",   en: "Opening the secure payment page…" },
+  payError:    { ar: "ما قدرنا نفتح صفحة الدفع. اضغط مرة ثانية ونكمل طلبك على واتساب.",
+                 en: "We couldn't open the payment page. Tap again and we'll finish your order on WhatsApp." },
+  paidTitle:   { ar: "تم الدفع، طلبك تأكّد ✓",    en: "Payment received. Your order is confirmed ✓" },
+  paidBody:    { ar: "وصلنا طلبك وبنجهّزه. يوصلك إيصال الدفع على الإيميل، ونرسل لك رقم التتبع أول ما ينشحن. التوصيل خلال 6–10 أيام عمل.",
+                 en: "We have your order and are getting it ready. Your payment receipt is on its way by email, and we'll send your tracking number as soon as it ships. Delivery takes 6–10 working days." },
+  paidBtn:     { ar: "تمام",                     en: "OK" },
   demoNote:    {
     ar: "وضع تجريبي: لم يتم ربط متجر سلة بعد. راجع ملف README.md لخطوات الربط.",
     en: "Demo mode: no Salla store connected yet. See README.md for the wiring steps."
