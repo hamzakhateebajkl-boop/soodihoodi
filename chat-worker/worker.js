@@ -533,7 +533,7 @@ function payMoney(amount, cur) {
   return (Number(amount || 0) / 10 ** dp).toFixed(dp) + " " + c;
 }
 
-function paidOrderText(s) {
+function paidOrderText(s, shop) {
   const m = s.metadata || {};
   const who = s.customer_details || {};
   const ship = (s.collected_information && s.collected_information.shipping_details) || s.shipping_details || {};
@@ -556,7 +556,9 @@ function paidOrderText(s) {
     "Address: " + [a.line1, a.line2, a.city, a.state, a.postal_code, a.country].filter(Boolean).join(", "),
     "",
     "Stripe payment: " + (s.payment_intent || s.id),
-    "Next: create this order in Shopify so the warehouse ships it."
+    shop && shop.name ? "Shopify order " + shop.name + " created" + (shop.how ? " (" + shop.how + ")" : "") + "."
+      : shop && shop.error ? "⚠️ Shopify order NOT created (" + shop.error + "). Create it by hand so the warehouse ships it."
+      : "Next: create this order in Shopify so the warehouse ships it."
   ].join("\n").slice(0, 3900);
 }
 
@@ -575,8 +577,25 @@ async function stripeWebhook(request, env) {
     if (await env.CHAT_KV.get("paid:" + s.id)) return ok;      // Stripe may deliver the same event twice
     await env.CHAT_KV.put("paid:" + s.id, JSON.stringify({ at: Date.now(), cart: s.metadata.cart, total: s.amount_total, cur: s.currency }), { expirationTtl: 180 * 24 * 3600 });
   }
+  // The paid order goes into Shopify so the warehouse app picks it up. Created once per
+  // payment: the order name is kept, so a repeated or retried event never makes a second one.
+  let shop = null;
+  if (shopifyReady(env)) {
+    const key = "shoporder:" + s.id;
+    const have = env.CHAT_KV ? await env.CHAT_KV.get(key) : null;
+    if (have) shop = { name: have };
+    else {
+      try {
+        shop = await shopifyOrder(env, s);
+        if (env.CHAT_KV) await env.CHAT_KV.put(key, shop.name, { expirationTtl: 400 * 24 * 3600 });
+      } catch (e) {
+        shop = { error: String(e && e.message || e).slice(0, 160) };
+        console.log("shopify_order_error", s.id, shop.error);
+      }
+    }
+  }
   if (telegramReady(env)) {
-    const d = await tg(env, "sendMessage", { chat_id: env.TELEGRAM_CHAT_ID, text: paidOrderText(s), disable_web_page_preview: true }).catch(() => null);
+    const d = await tg(env, "sendMessage", { chat_id: env.TELEGRAM_CHAT_ID, text: paidOrderText(s, shop), disable_web_page_preview: true }).catch(() => null);
     // No alert delivered: let Stripe retry rather than lose a paid order silently.
     if (!d || !d.ok) {
       if (env.CHAT_KV) await env.CHAT_KV.delete("paid:" + s.id);
@@ -613,6 +632,112 @@ async function gql(env, query, variables) {
   if (!r.ok || d.errors) throw new Error("gql " + r.status + " " + JSON.stringify(d.errors || "").slice(0, 120));
   return d.data;
 }
+/* ---------- Paid Stripe order -> Shopify order ----------
+   Needs the Shopify app to hold write_orders (and write_customers).
+   Variant ids: keep level with js/data.js (SHOPIFY.variants). */
+const SHOP_VARIANTS = {
+  "zaeem-adult": "53971290620269", "zaeem-kids": "53971290653037", "zaeem-baby": "67757252477293",
+  "ameed-adult": "53971290685805", "ameed-kids": "53971290718573", "ameed-baby": "67757252510061",
+  "raqi-adult":  "53971290751341", "raqi-kids":  "53971290784109", "raqi-baby":  "67757252542829",
+  "faris-adult": "53971290816877", "faris-kids": "53971290849645", "faris-baby": "67757252575597",
+  "laith-adult": "53971290882413", "laith-kids": "53971290915181", "laith-baby": "67757252608365"
+};
+let shopCurrency = null; // { code, until }: re-read every 10 minutes in case the store currency changes
+async function shopCur(env) {
+  if (!shopCurrency || shopCurrency.until < Date.now()) shopCurrency = { code: (await gql(env, `{ shop { currencyCode } }`)).shop.currencyCode, until: Date.now() + 600000 };
+  return shopCurrency.code;
+}
+
+// Builds the order from a paid Checkout Session. Shopify keeps the order in the store's
+// currency; `withPaid` also records the currency the customer really paid in.
+function shopOrderInput(s, cur, withPaid, withCustomer) {
+  const m = s.metadata || {}, who = s.customer_details || {};
+  const ship = (s.collected_information && s.collected_information.shipping_details) || s.shipping_details || {};
+  const a = ship.address || who.address || {};
+  const paid = String(s.currency || "").toUpperCase(), pct = Number(m.pct) || 0;
+  if (!PAY.prices[cur]) throw new Error("store currency " + cur + " has no price list");
+  const same = paid === cur, dual = withPaid && !same && !!PAY.prices[paid];
+  const dec = (minor, c) => (minor / 10 ** PAY.dp[c]).toFixed(PAY.dp[c]);
+  const bag = (shopMinor, paidMinor) => {
+    const b = { shopMoney: { amount: dec(shopMinor, cur), currencyCode: cur } };
+    if (dual) b.presentmentMoney = { amount: dec(paidMinor, paid), currencyCode: paid };
+    return b;
+  };
+  let total = 0, paidTotal = 0;
+  const lineItems = String(m.cart || "").split(",").filter(Boolean).map((c) => {
+    const [code, q] = c.split(":"), cut = code.lastIndexOf("-"), size = code.slice(cut + 1), qty = Math.floor(Number(q)) || 1;
+    const v = SHOP_VARIANTS[code];
+    if (!v || !PAY.prices[cur][size]) throw new Error("unknown item " + code);
+    const unit = payUnit(cur, size, pct), paidUnit = dual ? payUnit(paid, size, pct) : 0;
+    total += unit * qty; paidTotal += paidUnit * qty;
+    return { variantId: "gid://shopify/ProductVariant/" + v, quantity: qty, requiresShipping: true, priceSet: bag(unit, paidUnit) };
+  });
+  if (!lineItems.length) throw new Error("empty cart");
+  // Same currency: the order total is exactly what Stripe charged.
+  if (same && Number(s.amount_total) !== total) throw new Error("total differs from payment");
+  const name = String(ship.name || who.name || "").trim().split(/\s+/).filter(Boolean);
+  const first = name.length > 1 ? name[0] : "", last = name.length > 1 ? name.slice(1).join(" ") : (name[0] || "");
+  const addr = {
+    firstName: first, lastName: last,
+    address1: a.line1 || "", address2: [a.line2, a.state].filter(Boolean).join(", "),
+    city: a.city || a.state || "", zip: a.postal_code || ""
+  };
+  if (a.country) addr.countryCode = a.country;
+  if (who.phone) addr.phone = who.phone;
+  const paidText = payMoney(s.amount_total, s.currency);
+  const o = {
+    currency: cur,
+    financialStatus: "PAID",
+    lineItems,
+    shippingAddress: addr,
+    billingAddress: addr,
+    shippingLines: [{ title: "Free delivery", code: "FREE", priceSet: bag(0, 0) }],
+    transactions: [{ kind: "SALE", status: "SUCCESS", gateway: "Stripe", amountSet: bag(total, paidTotal) }],
+    note: "Paid by card on Stripe: " + paidText + (pct ? ` (family discount ${pct}%)` : "") + ". Payment " + (s.payment_intent || s.id) + ".",
+    tags: ["stripe", "site-checkout", "paid-" + paid],
+    sourceIdentifier: String(s.id).slice(0, 255),
+    customAttributes: [
+      { key: "Stripe payment", value: String(s.payment_intent || s.id) },
+      { key: "Paid", value: paidText }
+    ]
+  };
+  if (dual) o.presentmentCurrency = paid;
+  if (who.email) o.email = who.email;
+  if (withCustomer) {
+    if (who.phone) o.phone = who.phone;
+    if (who.email) o.customer = { toUpsert: { email: who.email, firstName: first || last, lastName: first ? last : "" } };
+  }
+  return o;
+}
+
+// Tries the fullest version first; if Shopify refuses it, falls back to a plainer one,
+// because a paid order has to exist. Each try is all-or-nothing on Shopify's side.
+async function shopifyOrder(env, s) {
+  const cur = await shopCur(env);
+  const paid = String(s.currency || "").toUpperCase();
+  const tries = [];
+  if (paid !== cur) tries.push({ withPaid: true, withCustomer: true, how: "" });
+  tries.push({ withPaid: false, withCustomer: true, how: paid !== cur ? "recorded in " + cur + ", paid in " + paid : "" });
+  tries.push({ withPaid: false, withCustomer: false, how: "without customer profile" + (paid !== cur ? ", recorded in " + cur : "") });
+  let last = "";
+  for (const t of tries) {
+    try {
+      const d = await gql(env,
+        `mutation($order:OrderCreateOrderInput!,$options:OrderCreateOptionsInput){ orderCreate(order:$order, options:$options){ order{ id name } userErrors{ field message } } }`,
+        { order: shopOrderInput(s, cur, t.withPaid, t.withCustomer), options: { inventoryBehaviour: "DECREMENT_IGNORING_POLICY", sendReceipt: true } });
+      const r = d.orderCreate;
+      if (r.order && r.order.name) return { name: r.order.name, how: t.how };
+      last = (r.userErrors || []).map((e) => e.message).join("; ") || "no order returned";
+    } catch (e) {
+      last = String(e && e.message || e);
+      // No permission or a bad cart will not get better on a plainer try.
+      if (/access denied|unknown item|empty cart|price list|total differs/i.test(last)) break;
+    }
+  }
+  if (/access denied/i.test(last)) last = "the Shopify app has no order permission yet";
+  throw new Error(last.slice(0, 160));
+}
+
 const CUSTOMER_ERRS = "userErrors { field message }";
 async function shopifySubscribe(env, rec) {
   const WELCOME_TAG = "signup-15"; // adding it starts the welcome email (Flow: Customer tags added)
