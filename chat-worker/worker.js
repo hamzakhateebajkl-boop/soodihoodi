@@ -286,31 +286,25 @@ async function crossed(env, key, low) {
 async function stockCheck(env) {
   if (!shopifyReady(env) || !telegramReady(env) || !env.CHAT_KV) return "not_configured";
   const ready = await stockAt(env, READY_LOCATION);
-  const batch = await stockAt(env, BATCH_LOCATION);
   const send = (lines) => tg(env, "sendMessage", { chat_id: env.TELEGRAM_CHAT_ID, text: lines.join("\n").slice(0, 3900), disable_web_page_preview: true });
 
   // 1. Ready stock low (only after EasyGoShip has loaded our stock once).
   const readyTotal = Object.values(ready).reduce((a, r) => a + Math.max(0, r.qty), 0);
   let live = await env.CHAT_KV.get("stock:live");
   if (!live && readyTotal > 0) { await env.CHAT_KV.put("stock:live", "1"); live = "1"; }
-  const lowReady = [], lowBatch = [];
+  const lowReady = [];
   if (live) {
     for (const [sku, r] of Object.entries(ready)) {
       if (await crossed(env, "ready:" + sku, r.qty <= READY_LOW)) {
-        const b = batch[sku] ? batch[sku].qty : "?";
-        lowReady.push(`• ${r.name}: ${Math.max(0, r.qty)} ready left (next batch allows ${b})`);
+        lowReady.push(`• ${r.name}: ${Math.max(0, r.qty)} ready left`);
       }
     }
   }
-  // 2. Next-batch allowance low.
-  for (const [sku, r] of Object.entries(batch)) {
-    if (await crossed(env, "batch:" + sku, r.qty <= BATCH_LOW)) lowBatch.push(`• ${r.name}: ${Math.max(0, r.qty)} left in the next batch`);
-  }
+  // 2. Next-batch allowance: off since 25 Nov 2026. Muscat is kept at 0 on purpose
+  //    (all stock sits at EasyGoShip), so a "next batch" count would always read 0.
   if (lowReady.length) await send(["⚠️ Ready stock is low | المخزون الجاهز قليل", "", ...lowReady, "",
     "Start the next batch now (7 days to make + 1 day to EasyGoShip).",
-    "After these sell out, customers see «Made to order: 15–20 working days».", riyadhTime()]);
-  if (lowBatch.length) await send(["🧵 Next batch is nearly full | الدفعة الجاية قربت تمتلي", "", ...lowBatch, "",
-    "When this reaches 0 the size shows as sold out. Ask Claude to raise the batch number if the factory can make more.", riyadhTime()]);
+    "The website does not stop selling at 0: reorder before these run out.", riyadhTime()]);
 
   // 3. New made-to-order orders since the last check.
   const since = (await env.CHAT_KV.get("mto:since")) || new Date(Date.now() - 2 * 3600e3).toISOString();
