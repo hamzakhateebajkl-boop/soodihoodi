@@ -12,8 +12,16 @@
     lang: localStorage.getItem(LS.lang) || "ar",
     edition: localStorage.getItem(LS.ed) || DEFAULT_EDITION,
     cart: JSON.parse(localStorage.getItem(LS.cart) || "[]"),
-    picked: {} // productId -> sizeKey
+    picked: {}, // productId -> sizeKey
+    stock: null // ready pieces per "edition-size" from the Worker; null = not known
   };
+
+  // A cart line that asks for more pieces than are ready: sold as made to order (14–21 days).
+  const lateLine = (l) => {
+    const left = state.stock ? state.stock[l.ed + "-" + l.size] : undefined;
+    return left !== undefined && l.qty > left;
+  };
+  const cartLate = () => state.cart.some(lateLine);
 
   const $  = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -986,6 +994,7 @@
           <div>
             <div class="ci__t">${p[state.lang]}</div>
             <div class="ci__m">${e[state.lang]} · ${SIZES[l.size][state.lang]}</div>
+            ${lateLine(l) ? `<div class="ci__late">${t("mtoLine")}</div>` : ""}
             <div class="ci__qty">
               <button type="button" data-d="-1" aria-label="−">−</button>
               <span>${l.qty}</span>
@@ -1050,6 +1059,7 @@
       ? `${t("freeLeft")} <b>${money(left)}</b> ${t("freeLeft2")}
          <span class="cart__bar"><i style="width:${pct}%"></i></span>`
       : `<b>${t("freeGot")}</b><span class="cart__bar"><i style="width:100%"></i></span>`;
+    if (cartLate()) $("#cartFree").innerHTML += `<span class="cart__late" role="status">${t("mtoCart")}</span>`;
 
     bumpCount();
     renderObar();
@@ -1174,7 +1184,10 @@
         })
       });
       const d = await r.json().catch(() => ({}));
-      if (r.ok && d.url && /^https:\/\/checkout\.stripe\.com\//.test(d.url)) { window.location.href = d.url; return; }
+      if (r.ok && d.url && /^https:\/\/checkout\.stripe\.com\//.test(d.url)) {
+        try { if (cartLate()) localStorage.setItem("sh_late", "1"); else localStorage.removeItem("sh_late"); } catch (e) {}
+        window.location.href = d.url; return;
+      }
     } catch (e) {}
     paying = false;
     payFailed = true;
@@ -1206,7 +1219,9 @@
         <button class="paid__btn" type="button"></button>
       </div>`;
     $(".paid__h", box).textContent = t("paidTitle").replace(" ✓", "");
-    $(".paid__p", box).textContent = t("paidBody");
+    let wasLate = false;
+    try { wasLate = localStorage.getItem("sh_late") === "1"; localStorage.removeItem("sh_late"); } catch (e) {}
+    $(".paid__p", box).textContent = t(wasLate ? "paidBodyLate" : "paidBody");
     $(".paid__btn", box).textContent = t("paidBtn");
     const close = () => box.remove();
     $(".paid__btn", box).addEventListener("click", close);
@@ -1614,6 +1629,16 @@
        The time-zone guess above shows instantly; this corrects it a moment
        later. A GCC country gets its own currency, anywhere else gets OMR.
        Skipped when the visitor has picked a currency themselves. */
+    /* Ready stock, so a piece that has run out is marked "made to order"
+       in the cart. If this does not answer, nothing is marked here and the
+       payment page still says it (the Worker checks stock again). */
+    if (typeof STOCK !== "undefined" && STOCK.endpoint && window.fetch) {
+      fetch(STOCK.endpoint)
+        .then((r) => r.json())
+        .then((d) => { if (d && d.ok && d.left) { state.stock = d.left; renderCart(); } })
+        .catch(() => {});
+    }
+
     let picked = null;
     try { picked = localStorage.getItem(LS.cur); } catch (e) {}
     if (!picked && MARKETS.geo && window.fetch) {

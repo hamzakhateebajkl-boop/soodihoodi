@@ -70,6 +70,17 @@ const STRIPE_PAY = {
 };
 
 /* ---------------------------------------------------------
+   READY STOCK
+   The chat Worker's /stock returns how many of each piece are ready
+   at the warehouse ("zaeem-adult": 10). A piece that has run out is
+   still sold, marked "made to order" with a 14–21 day delivery
+   promise (cart, payment page, order). Set endpoint "" to switch off.
+   --------------------------------------------------------- */
+const STOCK = {
+  endpoint: "https://soodihoodi-chat.hamzakhateebajkl.workers.dev/stock"
+};
+
+/* ---------------------------------------------------------
    CURRENCY BY COUNTRY
    Base currency is OMR. A visitor sees prices in their own GCC
    currency, picked from their IP country (Cloudflare lookup via the
@@ -518,6 +529,11 @@ const T = {
   payError:    { ar: "ما قدرنا نفتح صفحة الدفع. اضغط مرة ثانية ونكمل طلبك على واتساب.",
                  en: "We couldn't open the payment page. Tap again and we'll finish your order on WhatsApp." },
   paidTitle:   { ar: "تم الدفع، طلبك تأكّد ✓",    en: "Payment received. Your order is confirmed ✓" },
+  mtoLine:     { ar: "تُصنع بالطلب · التوصيل خلال 14–21 يوم", en: "Made to order · delivery in 14–21 days" },
+  mtoCart:     { ar: "في سلّتك قطع تُصنع بالطلب، فالطلب كامل يوصلك خلال 14–21 يوم.",
+                 en: "Your cart has made-to-order pieces, so the whole order arrives in 14–21 days." },
+  paidBodyLate:{ ar: "وصلنا طلبك وبنجهّزه. يوصلك إيصال الدفع على الإيميل، ونرسل لك رقم التتبع أول ما ينشحن. في طلبك قطع تُصنع بالطلب، فالتوصيل خلال 14–21 يوم.",
+                 en: "We have your order and are getting it ready. Your payment receipt is on its way by email, and we'll send your tracking number as soon as it ships. Your order includes made-to-order pieces, so delivery takes 14–21 days." },
   paidBody:    { ar: "وصلنا طلبك وبنجهّزه. يوصلك إيصال الدفع على الإيميل، ونرسل لك رقم التتبع أول ما ينشحن. التوصيل خلال 6–10 أيام عمل.",
                  en: "We have your order and are getting it ready. Your payment receipt is on its way by email, and we'll send your tracking number as soon as it ships. Delivery takes 6–10 working days." },
   paidBtn:     { ar: "تمام",                     en: "OK" },

@@ -952,9 +952,9 @@ html[dir="rtl"] .cart{ transform:translateX(-100%); }
 .cart__x{ width:34px; height:34px; border-radius:10px; border:1px solid var(--line); font-size:0.875rem; transition:.22s; }
 .cart__x:hover{ background:rgba(255,255,255,.06); }
 
-.cart__free{ padding:13px 22px; border-block-end:1px solid var(--line); font-size:0.7812rem; color:var(--mut); }
+.cart__free{ flex-shrink:0; padding:13px 22px; border-block-end:1px solid var(--line); font-size:0.7812rem; color:var(--mut); }
 .cart__free b{ color:var(--ed-acc); }
-.cart__bar{ height:4px; border-radius:99px; background:rgba(255,255,255,.08); margin-block-start:9px; overflow:hidden; }
+.cart__bar{ display:block; height:4px; border-radius:99px; background:rgba(255,255,255,.08); margin-block-start:9px; overflow:hidden; }
 .cart__bar i{ display:block; height:100%; background:var(--ed); border-radius:99px; transition:width .5s var(--ease-o); }
 
 .cart__body{ flex:1; overflow-y:auto; padding:16px 22px; display:grid; gap:12px; align-content:start; }
@@ -967,6 +967,9 @@ html[dir="rtl"] .cart{ transform:translateX(-100%); }
 .ci__art .shot{ width:100%; height:100%; object-fit:cover; border-radius:13px; mix-blend-mode:normal; }
 .ci__t{ font-family:var(--disp); font-size:0.9375rem; font-weight:700; line-height:1.3; }
 .ci__m{ font-size:0.7188rem; color:var(--mut); margin-block:3px 6px; }
+/* made to order: the piece has no ready stock, delivery takes 14–21 days */
+.ci__late{ font-size:0.7188rem; line-height:1.5; color:#F5B942; margin-block-end:6px; }
+.cart__late{ display:block; margin-block-start:9px; padding:8px 10px; border-radius:8px; background:rgba(245,185,66,0.12); color:#F5B942; font-size:0.7812rem; line-height:1.6; }
 .ci__qty{ display:inline-flex; align-items:center; gap:2px; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
 .ci__qty button{ width:26px; height:26px; font-size:0.875rem; line-height:1; transition:background .2s; }
 .ci__qty button:hover{ background:rgba(255,255,255,.08); }

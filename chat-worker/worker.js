@@ -76,7 +76,7 @@ DISCOUNT CODES: the only code is SOODI15, which people get by signing up in the 
 
 HOW TO ORDER: pick an edition and size on soodihoodi.com, add to the cart, tap checkout and follow the steps. Payment is upfront: Apple Pay, Visa, Mastercard.
 
-DELIVERY: to all six GCC countries: the Sultanate of Oman, Saudi Arabia, the UAE, Kuwait, Qatar and Bahrain (list Oman first). Same prices everywhere. No delivery outside the GCC. Delivery usually takes 6–10 working days (an estimate). For every order we pick the fastest route and the best tracked courier for conditions in the region at the time, so it arrives as soon as possible; the tracking number comes by text or email once the order ships. If asked which courier, say exactly that: it depends on the fastest route at the time (never name a company and don't say it is secret). This is not a reason to hand over to the team. There is no express option. Delivery is always free, on every order, with no minimum.
+DELIVERY: to all six GCC countries: the Sultanate of Oman, Saudi Arabia, the UAE, Kuwait, Qatar and Bahrain (list Oman first). Same prices everywhere. No delivery outside the GCC. Delivery usually takes 6–10 working days (an estimate). If a piece is out of ready stock, the site marks it "made to order" in the cart and on the payment page, and that order is delivered in 14–21 days instead. For every order we pick the fastest route and the best tracked courier for conditions in the region at the time, so it arrives as soon as possible; the tracking number comes by text or email once the order ships. If asked which courier, say exactly that: it depends on the fastest route at the time (never name a company and don't say it is secret). This is not a reason to hand over to the team. There is no express option. Delivery is always free, on every order, with no minimum.
 
 RETURNS AND REFUNDS (full policy: soodihoodi.com/returns/ — follows Articles 13 and 14 of the Saudi E-Commerce Law)
 - Return within 7 days of delivery if the item is unused and unwashed, in the condition received, with tags attached; include the order number.
@@ -143,6 +143,14 @@ export default {
       // Returns only the 2-letter code; nothing is stored.
       if (url.pathname === "/geo") return json({ country: (request.cf && request.cf.country) || "" }, 200,
         Object.assign({ "Cache-Control": "private, no-store" }, cors));
+      // Ready stock per piece, so the site can warn "made to order" before checkout.
+      if (url.pathname === "/stock") {
+        let left = null;
+        try { left = await readyStock(env); } catch (e) { console.log("stock_error", String(e && e.message || e).slice(0, 120)); }
+        const out = {};
+        for (const [k, q] of Object.entries(left || {})) out[k] = Math.max(0, Math.min(20, q));
+        return json({ ok: !!left, left: out }, 200, Object.assign({ "Cache-Control": "public, max-age=60" }, cors));
+      }
       if (url.pathname === "/inbox") return inbox(url, env, cors, allowed, ip);
       if (url.pathname === "/telegram-setup") return telegramSetup(env, cors);
       if (url.pathname === "/telegram-connect") return telegramConnect(url, env, cors);
@@ -251,7 +259,8 @@ export default {
 
 /* Stock alerts to the team's Telegram (hourly cron).
    Two Shopify locations: EasyGoShip = ready stock (ships in 6–10 working
-   days), Muscat = next production batch (made to order, 15–20 days).
+   days). Muscat is kept at 0. A piece with no ready stock is still sold, as
+   made to order with a 14–21 day promise (see readyStock, /stock, /pay).
    - Ready stock of a variant drops to READY_LOW or below → "start the next batch".
    - Next-batch allowance drops to BATCH_LOW or below → raise it or plan another run.
    - A new order with the "Made to order" delivery option → tell the team.
@@ -273,6 +282,28 @@ async function stockAt(env, id) {
     out[sku] = { qty: n.quantities[0] ? n.quantities[0].quantity : 0, name: v ? v.displayName.replace(/^.*? - /, "") : sku };
   }
   return out;
+}
+
+// Ready stock keyed like the cart ("zaeem-adult": 10). Kept for a minute.
+// Once a piece runs out the site keeps selling it as made to order (14–21 days).
+const SIZE_CODE = { AD: "adult", KD: "kids", BB: "baby" };
+let stockCache = null;
+async function readyStock(env) {
+  if (stockCache && stockCache.until > Date.now()) return stockCache.map;
+  if (!shopifyReady(env)) return null;
+  const at = await stockAt(env, READY_LOCATION), map = {};
+  for (const [sku, r] of Object.entries(at)) {
+    const m = /^SH-CL-(AD|KD|BB)-([A-Z]+)$/.exec(sku);
+    if (m) map[m[2].toLowerCase() + "-" + SIZE_CODE[m[1]]] = r.qty;
+  }
+  stockCache = { map, until: Date.now() + 60000 };
+  return map;
+}
+// Cart codes that ask for more pieces than are ready. Unknown stock counts as ready.
+function lateCodes(lines, stock) {
+  const want = {};
+  for (const l of lines) want[l.ed + "-" + l.size] = (want[l.ed + "-" + l.size] || 0) + l.qty;
+  return Object.keys(want).filter((c) => stock && stock[c] !== undefined && want[c] > Math.max(0, stock[c]));
 }
 
 // true once per crossing: when `low` becomes true. Clears the flag when it is false again.
@@ -312,13 +343,13 @@ async function stockCheck(env) {
   const o = await gql(env, `query($q:String!){ orders(first:25, sortKey:CREATED_AT, query:$q){ nodes{ name test tags createdAt shippingLines(first:3){ nodes{ title } } lineItems(first:20){ nodes{ quantity variantTitle sku } } } } }`,
     { q: `created_at:>='${since}'` });
   for (const n of o.orders.nodes) {
-    if (n.test || (n.tags || []).includes("TEST")) continue;
+    if (n.test || (n.tags || []).includes("TEST") || (n.tags || []).includes("stripe")) continue;
     const mto = n.shippingLines.nodes.some((s) => /made to order/i.test(s.title || ""));
     if (!mto || await env.CHAT_KV.get("mto:" + n.name)) continue;
     await env.CHAT_KV.put("mto:" + n.name, "1", { expirationTtl: 60 * 24 * 3600 });
     await send(["🧵 New made-to-order order " + n.name + " | طلب يُصنع", "",
       ...n.lineItems.nodes.map((l) => `• ${l.quantity} × ${l.variantTitle || l.sku}`), "",
-      "Promised: 15–20 working days. It ships from the next batch.", riyadhTime()]);
+      "Promised: 14–21 days. It ships from the next batch.", riyadhTime()]);
   }
   await env.CHAT_KV.put("mto:since", now);
   return "ok";
@@ -437,6 +468,7 @@ function payCart(b) {
 function payParams(cart, lang, env) {
   const p = new URLSearchParams();
   const cur = cart.cur.toLowerCase();
+  const late = cart.late || [];
   p.set("mode", "payment");
   p.set("success_url", PAY.site + "/?paid={CHECKOUT_SESSION_ID}");
   p.set("cancel_url", PAY.site + "/?cart=open");
@@ -449,13 +481,19 @@ function payParams(cart, lang, env) {
     p.set(k + "[price_data][product_data][name]", lang === "en"
       ? `Classic Blanket Hoodie · ${e.en} · ${z.en}`
       : `الهودي البطانية الكلاسيكي · ${e.ar} · ${z.ar}`);
-    if (cart.pct) p.set(k + "[price_data][product_data][description]", lang === "en"
-      ? `Family discount ${cart.pct}% applied`
-      : `خصم العائلة ${cart.pct}٪ مطبّق`);
+    const notes = [];
+    if (late.includes(l.ed + "-" + l.size)) notes.push(lang === "en" ? "Made to order: delivery in 14–21 days" : "تُصنع بالطلب: التوصيل خلال 14–21 يوم");
+    if (cart.pct) notes.push(lang === "en" ? `Family discount ${cart.pct}% applied` : `خصم العائلة ${cart.pct}٪ مطبّق`);
+    if (notes.length) p.set(k + "[price_data][product_data][description]", notes.join(" · "));
   });
+  if (late.length) p.set("custom_text[submit][message]", lang === "en"
+    ? "This order includes made-to-order pieces, so the whole order is delivered in 14–21 days."
+    : "في طلبك قطع تُصنع بالطلب، فالطلب كامل يوصلك خلال 14–21 يوم.");
   PAY.countries.forEach((c, i) => p.set(`shipping_address_collection[allowed_countries][${i}]`, c));
   p.set("shipping_options[0][shipping_rate_data][type]", "fixed_amount");
-  p.set("shipping_options[0][shipping_rate_data][display_name]", lang === "en" ? "Free delivery, 6–10 working days" : "توصيل مجاني خلال 6–10 أيام عمل");
+  p.set("shipping_options[0][shipping_rate_data][display_name]", late.length
+    ? (lang === "en" ? "Free delivery, made to order: 14–21 days" : "توصيل مجاني، تُصنع بالطلب: 14–21 يوم")
+    : (lang === "en" ? "Free delivery, 6–10 working days" : "توصيل مجاني خلال 6–10 أيام عمل"));
   p.set("shipping_options[0][shipping_rate_data][fixed_amount][amount]", "0");
   p.set("shipping_options[0][shipping_rate_data][fixed_amount][currency]", cur);
   p.set("phone_number_collection[enabled]", "true");
@@ -468,6 +506,7 @@ function payParams(cart, lang, env) {
     p.set(k + "[cart]", code);
     p.set(k + "[pct]", String(cart.pct));
     p.set(k + "[lang]", lang);
+    if (late.length) p.set(k + "[late]", late.join(",").slice(0, 480));
   }
   p.set("payment_intent_data[description]", "SoodiHoodi order · " + code.slice(0, 200));
   const suffix = env.STRIPE_DESCRIPTOR_SUFFIX === undefined ? "SOODIHOODI" : String(env.STRIPE_DESCRIPTOR_SUFFIX);
@@ -481,6 +520,9 @@ async function pay(request, env, cors) {
   try { b = await request.json(); } catch (e) { return json({ error: "bad_json" }, 400, cors); }
   const cart = payCart(b);
   if (!cart) return json({ error: "bad_cart" }, 400, cors);
+  // Pieces with no ready stock are still sold, with the longer delivery promise.
+  try { cart.late = lateCodes(cart.lines, await readyStock(env)); }
+  catch (e) { cart.late = []; console.log("stock_error", String(e && e.message || e).slice(0, 120)); }
   const lang = b.lang === "en" ? "en" : "ar";
   let r, d = {};
   try {
@@ -543,6 +585,7 @@ function paidOrderText(s, shop) {
     "",
     "Total: " + payMoney(s.amount_total, s.currency) + (Number(m.pct) ? ` (family discount ${m.pct}%)` : ""),
     ...items,
+    ...(m.late ? ["⏳ MADE TO ORDER, promised 14–21 days: " + m.late] : []),
     "",
     "Name: " + (ship.name || who.name || "-"),
     "Phone: " + (who.phone || "-"),
@@ -685,10 +728,10 @@ function shopOrderInput(s, cur, withPaid, withCustomer) {
     lineItems,
     shippingAddress: addr,
     billingAddress: addr,
-    shippingLines: [{ title: "Free delivery", code: "FREE", priceSet: bag(0, 0) }],
+    shippingLines: [{ title: m.late ? "Free delivery, made to order (14–21 days)" : "Free delivery (6–10 working days)", code: m.late ? "FREE-MTO" : "FREE", priceSet: bag(0, 0) }],
     transactions: [{ kind: "SALE", status: "SUCCESS", gateway: "Stripe", amountSet: bag(total, paidTotal) }],
-    note: "Paid by card on Stripe: " + paidText + (pct ? ` (family discount ${pct}%)` : "") + ". Payment " + (s.payment_intent || s.id) + ".",
-    tags: ["stripe", "site-checkout", "paid-" + paid],
+    note: "Paid by card on Stripe: " + paidText + (pct ? ` (family discount ${pct}%)` : "") + ". Payment " + (s.payment_intent || s.id) + "." + (m.late ? " MADE TO ORDER (promised 14–21 days): " + m.late + "." : ""),
+    tags: ["stripe", "site-checkout", "paid-" + paid].concat(m.late ? ["made-to-order"] : []),
     sourceIdentifier: String(s.id).slice(0, 255),
     customAttributes: [
       { key: "Stripe payment", value: String(s.payment_intent || s.id) },
