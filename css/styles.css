@@ -2234,3 +2234,7 @@ html[data-lang="en"] .offer__form > .offer__btn{ font-size:0.9375rem; }
 .real__i img{ display:block; width:100%; height:auto; aspect-ratio:4/5; object-fit:cover; border-radius:var(--r-m); background:#0B0F17; }
 .real__i figcaption{ margin-block-start:8px; font-size:.875rem; font-weight:600; color:var(--mut); text-align:center; }
 @media (max-width:720px){ .real__grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.real__q{ max-width:560px; margin:clamp(26px,4vw,40px) auto 0; padding:20px 24px; text-align:center; border:1px solid var(--line); border-radius:var(--r-m); background:rgba(255,255,255,.03); }
+.real__stars{ display:block; color:#F2B233; letter-spacing:.12em; font-size:1.05rem; margin-block-end:8px; }
+.real__q p{ font-size:clamp(1rem,1.4vw,1.15rem); font-weight:600; color:var(--txt); line-height:1.8; margin:0; }
+.real__q cite{ display:block; margin-block-start:8px; font-style:normal; font-size:.9rem; color:var(--mut); }
