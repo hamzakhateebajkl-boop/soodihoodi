@@ -2225,3 +2225,12 @@ html[data-lang="en"] .offer__form > .offer__btn{ font-size:0.9375rem; }
 }
 .paid__btn:focus-visible{ outline:2px solid var(--ed-acc); outline-offset:3px; }
 #checkout[aria-busy="true"]{ opacity:.6; cursor:progress; }
+
+/* ============ REAL PHOTOS (before footer) ============ */
+.real{ padding-block:clamp(58px,8vw,104px); background:var(--ink); }
+.real__grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(10px,1.6vw,18px); max-width:1040px; margin-inline:auto; }
+.real__i{ margin:0; position:relative; }
+.real__tag{ position:absolute; inset-block-start:10px; inset-inline-start:10px; z-index:1; font-size:.75rem; font-weight:700; line-height:1; padding:7px 10px; border-radius:999px; background:rgba(8,9,12,.72); color:#fff; border:1px solid rgba(255,255,255,.18); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+.real__i img{ display:block; width:100%; height:auto; aspect-ratio:4/5; object-fit:cover; border-radius:var(--r-m); background:#0B0F17; }
+.real__i figcaption{ margin-block-start:8px; font-size:.875rem; font-weight:600; color:var(--mut); text-align:center; }
+@media (max-width:720px){ .real__grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
