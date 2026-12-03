@@ -1277,6 +1277,8 @@
       const d = await r.json().catch(() => ({}));
       if (r.ok && d.url && /^https:\/\/checkout\.stripe\.com\//.test(d.url)) {
         try { if (cartLate()) localStorage.setItem("sh_late", "1"); else localStorage.removeItem("sh_late"); } catch (e) {}
+        // Kept for the Purchase event the ad pixels get when the customer comes back paid.
+        try { localStorage.setItem("sh_pending", JSON.stringify({ at: Date.now(), cur: state.cur, total: cartTotal(), lines: state.cart.map((l) => ({ pid: l.pid, ed: l.ed, size: l.size, qty: l.qty })) })); } catch (e) {}
         window.location.href = d.url; return;
       }
     } catch (e) {}
@@ -1284,6 +1286,27 @@
     payFailed = true;
     if (btn) { btn.disabled = false; btn.removeAttribute("aria-busy"); }
     toast(t("payError"));
+  }
+
+  // Tells the ad pixels about a paid order: once per payment, and only for a checkout
+  // that was started in this browser within the last day.
+  function purchased(session) {
+    let p = null;
+    try { p = JSON.parse(localStorage.getItem("sh_pending") || "null"); localStorage.removeItem("sh_pending"); } catch (e) {}
+    if (!p || !Array.isArray(p.lines) || !p.lines.length || Date.now() - p.at > 864e5) return;
+    if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(session)) return;
+    try {
+      const ids = [], vids = typeof SHOPIFY !== "undefined" ? SHOPIFY.variants : {};
+      let qty = 0;
+      p.lines.forEach((l) => {
+        const id = vids[`${l.pid}-${l.ed}-${l.size}`] || `${l.pid}-${l.ed}-${l.size}`;
+        if (!ids.includes(id)) ids.push(id);
+        qty += l.qty;
+      });
+      const d = { ids, value: p.total, currency: p.cur, qty, id: session };
+      // track.js loads after this file: leave the event in its queue if it is not there yet.
+      if (window.SHT) window.SHT.track("Purchase", d); else (window.SHTQ = window.SHTQ || []).push(["Purchase", d]);
+    } catch (e) {}
   }
 
   // Back from Stripe: ?paid=<session> after a payment, ?cart=open if they went back.
@@ -1294,6 +1317,7 @@
     if (!paid && !back) return;
     try { window.history.replaceState(null, "", window.location.pathname + window.location.hash); } catch (e) {}
     if (back) { if (state.cart.length) openCart(true); return; }
+    purchased(paid);
     state.cart = [];
     state.code = "";
     try { localStorage.removeItem("sh_code"); } catch (e) {}

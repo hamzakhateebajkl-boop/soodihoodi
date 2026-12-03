@@ -3,11 +3,12 @@
    Nothing loads until the visitor taps "OK" on the consent bar.
    The choice is kept in localStorage ("sh_consent": "yes" | "no").
    Pixel IDs are public identifiers, not secrets.
-   Purchases are tracked on Shopify's checkout (Facebook & Instagram
-   channel, and the TikTok/Snap Shopify apps), not here.
+   Payment is on Stripe's page, so Purchase is sent from here when the
+   customer lands back on the site paid (app.js, purchased()).
    app.js calls window.SHT.track(name, data) for:
-     ViewContent, AddToCart, InitiateCheckout, Lead
-   data: { value, currency, ids: [...], qty }
+     ViewContent, AddToCart, InitiateCheckout, Lead, Purchase
+   data: { value, currency, ids: [...], qty, id }  (id = payment reference,
+   used so a platform never counts the same order twice)
    ========================================================= */
 (function () {
   var PIX = {
@@ -17,6 +18,8 @@
   };
   var KEY = "sh_consent";
   var loaded = false;
+  // Events that arrive before the pixels are loaded wait here and are sent on consent.
+  var Q = window.SHTQ = window.SHTQ || [];
 
   function get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function set(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
@@ -65,17 +68,20 @@
 
     // The home page is the product page.
     if (location.pathname === "/" || location.pathname === "/index.html") track("ViewContent", {});
+    while (Q.length) { var q = Q.shift(); track(q[0], q[1]); }
   }
 
   var MAP = {
     ViewContent:      { meta: "ViewContent",      tt: "ViewContent",      snap: "VIEW_CONTENT" },
     AddToCart:        { meta: "AddToCart",        tt: "AddToCart",        snap: "ADD_CART" },
     InitiateCheckout: { meta: "InitiateCheckout", tt: "InitiateCheckout", snap: "START_CHECKOUT" },
-    Lead:             { meta: "Lead",             tt: "SubmitForm",       snap: "SIGN_UP" }
+    Lead:             { meta: "Lead",             tt: "SubmitForm",       snap: "SIGN_UP" },
+    Purchase:         { meta: "Purchase",         tt: "CompletePayment",  snap: "PURCHASE" }
   };
 
   function track(name, d) {
-    if (!loaded || !MAP[name]) return;
+    if (!MAP[name]) return;
+    if (!loaded) { if (name === "Purchase" && Q.length < 5) Q.push([name, d]); return; }
     d = d || {};
     var m = MAP[name], ids = d.ids || [];
     try {
@@ -83,19 +89,20 @@
       if (ids.length) meta.content_ids = ids;
       if (d.value != null) { meta.value = d.value; meta.currency = d.currency; }
       if (d.qty) meta.num_items = d.qty;
-      window.fbq("track", m.meta, meta);
+      if (d.id) window.fbq("track", m.meta, meta, { eventID: d.id }); else window.fbq("track", m.meta, meta);
     } catch (e) {}
     try {
       var tt = { content_type: "product" };
       if (ids.length) tt.contents = ids.map(function (id) { return { content_id: String(id) }; });
       if (d.value != null) { tt.value = d.value; tt.currency = d.currency; }
-      window.ttq.track(m.tt, tt);
+      if (d.id) window.ttq.track(m.tt, tt, { event_id: d.id }); else window.ttq.track(m.tt, tt);
     } catch (e) {}
     try {
       var sn = {};
       if (ids.length) sn.item_ids = ids.map(String);
       if (d.value != null) { sn.price = d.value; sn.currency = d.currency; }
       if (d.qty) sn.number_items = d.qty;
+      if (d.id) sn.transaction_id = d.id;
       window.snaptr("track", m.snap, sn);
     } catch (e) {}
   }
