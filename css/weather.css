@@ -1,0 +1,115 @@
+/* Weather strip (js/weather.js). Bottom corner opposite the chat button.
+   Always icy blue, whatever team colour the page is in, so it reads as cold. */
+.wx, .wx-tick{ --wx-ice:#8FD8FF; --wx-frost:rgba(120,205,255,.55); }
+.wx{
+  position:fixed; z-index:74;
+  inset-inline-start:18px; inset-block-end:calc(18px + env(safe-area-inset-bottom,0px));
+  opacity:0; transform:translateY(14px); visibility:hidden; pointer-events:none;
+  transition:opacity .3s, transform .4s var(--ease-o,cubic-bezier(.16,1,.3,1)), visibility 0s linear .4s, inset-block-end .34s var(--ease-o,ease);
+}
+.wx.on{ opacity:1; transform:none; visibility:visible; pointer-events:auto; transition-delay:0s; }
+/* phones and tablets: sit above the sticky order bar when it is up */
+@media (max-width:1023px){
+  body.obar-on .wx{ inset-block-end:calc(86px + env(safe-area-inset-bottom,0px)); }
+}
+
+.wx__dock{ position:relative; }
+
+.wx__pill{
+  display:flex; align-items:center; gap:10px; min-width:0;
+  max-width:min(300px, calc(100vw - 112px));
+  padding:8px 18px 8px 12px; border-radius:999px; cursor:pointer;
+  font-family:inherit; text-align:start; color:var(--txt,#ECEEF2);
+  background:color-mix(in srgb,var(--ink-1,#0D0F14) 86%,transparent);
+  -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
+  border:1px solid color-mix(in srgb,var(--wx-ice) 35%,transparent);
+  box-shadow:0 10px 30px rgba(0,0,0,.45), 0 0 24px -8px color-mix(in srgb,var(--wx-ice) 55%,transparent);
+  transition:transform .25s var(--ease-o,ease), border-color .6s;
+}
+html[dir="rtl"] .wx__pill{ padding:8px 12px 8px 18px; }
+.wx__pill:hover{ transform:translateY(-2px); }
+.wx__pill:focus-visible{ outline:2px solid var(--wx-ice); outline-offset:3px; }
+
+.wx__ic{ flex:none; display:grid; place-items:center; width:34px; height:34px; border-radius:50%;
+  color:var(--wx-ice); background:color-mix(in srgb,var(--wx-ice) 12%,transparent); }
+.wx__txt{ display:grid; gap:1px; min-width:0; }
+.wx__eye{ font-size:.6875rem; line-height:1.3; color:var(--mut,#959CA8); white-space:nowrap; }
+.wx__row{ display:flex; align-items:baseline; gap:7px; white-space:nowrap; min-width:0;
+  transition:opacity .22s, transform .22s; }
+.wx__row.out{ opacity:0; transform:translateY(-6px); }
+.wx__row.in{ opacity:0; transform:translateY(6px); transition:none; }
+.wx__city{ font-size:.9375rem; font-weight:700; line-height:1.3; }
+.wx__deg{ font-family:"Archivo",var(--body,sans-serif); font-weight:800; font-size:1.125rem; line-height:1; color:var(--wx-ice); text-shadow:0 0 10px var(--wx-frost); }
+.wx__when{ font-size:.75rem; color:var(--mut,#959CA8); overflow:hidden; text-overflow:ellipsis; }
+
+/* small hide button on the pill's outer corner */
+.wx__x{
+  position:absolute; inset-block-start:-9px; inset-inline-end:-9px;
+  width:26px; height:26px; display:grid; place-items:center; border-radius:50%; cursor:pointer;
+  color:var(--txt,#ECEEF2); background:var(--ink-3,#1B1F28); border:1px solid var(--line,rgba(255,255,255,.1));
+  box-shadow:0 4px 12px rgba(0,0,0,.4);
+}
+.wx__x::after{ content:""; position:absolute; inset:-8px; } /* bigger tap area */
+.wx__x:focus-visible{ outline:2px solid var(--wx-ice); outline-offset:2px; }
+
+/* card */
+.wx__card{
+  position:absolute; inset-block-end:calc(100% + 12px); inset-inline-start:0;
+  width:min(350px, calc(100vw - 36px)); max-height:calc(100vh - 140px); overflow:auto;
+  padding:18px 18px 14px; border-radius:22px;
+  background:var(--ink-2,#13161D); color:var(--txt,#ECEEF2);
+  border:1px solid var(--line,rgba(255,255,255,.1));
+  box-shadow:0 30px 70px rgba(0,0,0,.6);
+  opacity:0; transform:translateY(10px) scale(.98); transform-origin:bottom left;
+  transition:opacity .22s, transform .3s var(--ease-o,ease);
+}
+html[dir="rtl"] .wx__card{ transform-origin:bottom right; }
+.wx.open .wx__card{ opacity:1; transform:none; }
+
+.wx__close{ position:absolute; inset-block-start:10px; inset-inline-end:10px; width:32px; height:32px;
+  display:grid; place-items:center; border-radius:50%; cursor:pointer; color:var(--mut,#959CA8);
+  background:transparent; border:0; }
+.wx__close:hover{ color:var(--txt,#ECEEF2); background:var(--ink-3,#1B1F28); }
+
+.wx__ceye{ display:block; font-size:.75rem; letter-spacing:.02em; color:var(--wx-ice); padding-inline-end:36px; }
+.wx__h{ margin:4px 0 12px; font-family:var(--disp,inherit); font-size:1.0625rem; font-weight:700; line-height:1.45; padding-inline-end:28px; }
+
+.wx__tbl{ width:100%; border-collapse:collapse; font-size:.875rem; }
+.wx__tbl th, .wx__tbl td{ padding:7px 4px; text-align:start; border-block-end:1px solid var(--line-2,rgba(255,255,255,.06)); }
+.wx__tbl thead th{ font-size:.6875rem; font-weight:500; color:var(--mut,#959CA8); padding-block:0 6px; }
+.wx__tbl tbody th{ font-weight:700; }
+.wx__tbl td{ color:var(--mut,#959CA8); white-space:nowrap; }
+.wx__tbl td b{ font-family:"Archivo",var(--body,sans-serif); font-weight:800; color:var(--wx-ice); text-shadow:0 0 8px var(--wx-frost); }
+.wx__tbl td[dir="ltr"]{ color:color-mix(in srgb,var(--wx-ice) 70%,var(--mut,#959CA8)); font-family:"Archivo",var(--body,sans-serif); font-weight:600; }
+.wx__tbl td small{ font-size:.75rem; }
+.wx__tbl tbody tr:last-child th, .wx__tbl tbody tr:last-child td{ border-block-end:0; }
+
+.wx__cta{
+  display:flex; align-items:center; justify-content:center; min-height:46px; margin-top:14px;
+  border-radius:99px; background:var(--amber,var(--ed,#0B4EA2)); color:var(--amber-ink,var(--ed-fg,#fff));
+  font-family:var(--stad,inherit); font-size:1.0625rem; text-decoration:none;
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--amber-txt,#8FC2FF) 55%,transparent);
+}
+/* the visitor's own city */
+.wx__pin{ display:inline-grid; place-items:center; margin-inline-end:4px; color:var(--wx-ice); font-style:normal; vertical-align:1px; }
+.wx__you{ display:inline-flex; align-items:center; gap:3px; margin-inline-start:6px; padding:2px 7px 2px 6px; border-radius:99px;
+  font-size:.625rem; font-weight:700; vertical-align:2px; color:var(--ink,#08090C); background:var(--wx-ice); }
+.wx__tbl tr.is-you th, .wx__tbl tr.is-you td{ background:color-mix(in srgb,var(--wx-ice) 9%,transparent); }
+.wx__tbl tr.is-you th{ border-start-start-radius:10px; border-end-start-radius:10px; padding-inline-start:8px; }
+.wx__tbl tr.is-you td:last-child{ border-start-end-radius:10px; border-end-end-radius:10px; }
+
+.wx__note{ margin:10px 0 2px; font-size:.75rem; line-height:1.5; color:var(--mut,#959CA8); text-align:center; }
+.wx__credit{ display:block; text-align:center; font-size:.6875rem; color:var(--mut,#959CA8); opacity:.75; text-decoration:underline; text-underline-offset:2px; }
+
+/* the number in the top ticker */
+.wx-tick .wx-deg{ color:var(--wx-ice); text-shadow:0 0 8px var(--wx-frost); font-family:"Archivo",var(--body,sans-serif); font-weight:800; }
+
+@media (max-width:400px){
+  .wx{ inset-inline-start:12px; }
+  .wx__pill{ gap:8px; }
+  .wx__ic{ width:30px; height:30px; }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .wx, .wx__row, .wx__card, .wx__pill{ transition:none; }
+}

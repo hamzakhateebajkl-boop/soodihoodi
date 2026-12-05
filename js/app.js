@@ -160,6 +160,61 @@
   // Falls back to the flat garment shot if an edition has no model photos yet.
   const cardShot = (e, size) => (e.shots && e.shots[size]) || e.img;
 
+  // Close-up photos that follow the model shot in the product card's swipe
+  // gallery (img/detail/<edition>-<k>.webp, 880x1100, same 4:5 frame).
+  const DETAILS = [
+    { k: "cuff", ar: "أكمام مطاطية تحبس الدفا", en: "Ribbed cuffs keep the warmth in" },
+    { k: "hood", ar: "قبعة مبطّنة بالفرو", en: "Sherpa-lined hood" },
+    { k: "lining", ar: "فرو ناعم من الداخل", en: "Soft sherpa inside" }
+  ];
+  const detailShot = (e, k) => `img/detail/${e.id}-${k}.webp`;
+
+  // Swipe gallery inside a product card: dots, arrows, and an analytics
+  // ping the first time each close-up is seen.
+  function cardGallery(card) {
+    const rail = $(".pc__rail", card);
+    if (!rail) return;
+    const dots = $$(".pc__dots i", card);
+    const seen = {};
+    const n = () => rail.children.length;
+    const idx = () => Math.round(Math.abs(rail.scrollLeft) / Math.max(1, rail.clientWidth));
+    const go = (i) => {
+      i = Math.max(0, Math.min(n() - 1, i));
+      const dir = getComputedStyle(rail).direction === "rtl" ? -1 : 1;
+      const left = dir * i * rail.clientWidth;
+      rail.scrollTo({ left, behavior: "smooth" });
+      // Some browsers drop a smooth scroll on a snap container; land it anyway.
+      setTimeout(() => { if (Math.abs(rail.scrollLeft - left) > 2) rail.scrollLeft = left; }, 500);
+    };
+    let last = 0;
+    const sync = () => {
+      const i = idx();
+      if (i === last) return;
+      last = i;
+      dots.forEach((d, j) => d.classList.toggle("on", j === i));
+      card.classList.toggle("pc--first", i === 0);
+      card.classList.toggle("pc--last", i === n() - 1);
+      if (i > 0 && !seen[i] && window.SHT && window.SHT.event) {
+        seen[i] = 1;
+        window.SHT.event("detail_photo", { edition: state.edition, photo: DETAILS[i - 1].k });
+      }
+    };
+    rail.addEventListener("scroll", sync, { passive: true });
+    $$(".pc__nav", card).forEach((b) =>
+      b.addEventListener("click", () => go(idx() + Number(b.dataset.step)))
+    );
+    card.classList.add("pc--first");
+  }
+
+  // Re-colour the close-ups when the team changes.
+  function setCardDetails(card) {
+    const e = ed(state.edition);
+    $$("[data-det]", card).forEach((im) => {
+      const src = detailShot(e, im.dataset.det);
+      if (im.getAttribute("src") !== src) im.src = src;
+    });
+  }
+
   // Swap a card's photo when the size or the edition changes, with the same
   // cross-fade the hero uses so the card doesn't flash white mid-swap.
   function setCardShot(card, pid) {
@@ -267,7 +322,7 @@
     });
 
     // Product cards carry a model shot per size, so they swap separately.
-    $$(".pc").forEach((card) => setCardShot(card, card.dataset.p));
+    $$(".pc").forEach((card) => { setCardShot(card, card.dataset.p); setCardDetails(card); });
 
     $$(".sw").forEach((b) =>
       b.setAttribute("aria-checked", String(b.dataset.ed === e.id))
@@ -880,8 +935,15 @@
       return `
       <article class="pc io" data-p="${p.id}">
         ${badge ? `<span class="pc__tag">${badge}</span>` : ""}
-        <div class="pc__art"><img class="shot" data-pshot
-          src="${cardShot(e, pick)}" alt="${e[state.lang]}" loading="lazy"></div>
+        <div class="pc__art">
+          <div class="pc__rail" tabindex="0" aria-label="${state.lang === "ar" ? "صور الهودي — اسحب للتفاصيل" : "Hoodie photos — swipe for details"}">
+            <img class="shot" data-pshot src="${cardShot(e, pick)}" alt="${e[state.lang]}" loading="lazy">
+            ${DETAILS.map((d) => `<figure class="pc__det"><img class="shot" data-det="${d.k}" src="${detailShot(e, d.k)}" alt="${e[state.lang]} — ${d[state.lang]}" loading="lazy" width="880" height="1100"><figcaption>${d[state.lang]}</figcaption></figure>`).join("")}
+          </div>
+          <button class="pc__nav pc__nav--prev" type="button" data-step="-1" aria-label="${state.lang === "ar" ? "الصورة السابقة" : "Previous photo"}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>
+          <button class="pc__nav pc__nav--next" type="button" data-step="1" aria-label="${state.lang === "ar" ? "الصورة التالية" : "Next photo"}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
+          <div class="pc__dots" aria-hidden="true">${[0, 1, 2, 3].map((i) => `<i${i ? "" : ' class="on"'}></i>`).join("")}</div>
+        </div>
         <h3 class="pc__t">${p[state.lang]}</h3>
         <p class="pc__d">${state.lang === "ar" ? p.descAr : p.descEn}</p>
 
@@ -908,6 +970,7 @@
 
     $$(".pc", grid).forEach((card) => {
       const pid = card.dataset.p;
+      cardGallery(card);
 
       $$(".szb", card).forEach((b) =>
         b.addEventListener("click", () => {
