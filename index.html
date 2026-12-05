@@ -32,7 +32,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@100..900&family=Archivo:wdth,wght@62..125,400..900&family=Lalezar&family=Bungee&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=57">
+<link rel="stylesheet" href="css/styles.css?v=59">
 <link rel="stylesheet" href="css/weather.css?v=3">
 </head>
 <body>
@@ -86,7 +86,7 @@
     <nav class="nav" aria-label="Main">
       <a href="#bundle" data-ar="طلب العائلة" data-en="Family">طلب العائلة</a>
       <a href="#shop" data-ar="اطلب لنفسك" data-en="Just me">اطلب لنفسك</a>
-      <a href="#fabric" data-ar="الخامة" data-en="Fabric">الخامة</a>
+      <a href="#material" data-ar="الخامة" data-en="Fabric">الخامة</a>
       <a href="#sizes" data-ar="المقاسات" data-en="Sizes">المقاسات</a>
       <a href="#faq" data-ar="الأسئلة" data-en="FAQ">الأسئلة</a>
     </nav>
@@ -191,6 +191,21 @@
     </header>
 
     <div class="bld__packs" id="bldPacks"><!-- injected --></div>
+  </div>
+</section>
+
+<!-- ============ MATERIAL ============
+     Cuff / hood / lining close-ups of the chosen team (js renderMaterial).
+     Side by side on wide screens, swipe on phones. -->
+<section class="mat" id="material" aria-labelledby="matTitle">
+  <div class="wrap">
+    <header class="sec-h">
+      <h2 id="matTitle" data-ar="الخامة" data-en="The material">الخامة</h2>
+      <p data-ar="قرّب وشوف بنفسك: أكمام مطاطية، قبعة مبطّنة، وفرو ناعم من الداخل."
+         data-en="Take a close look: ribbed cuffs, a lined hood and soft sherpa inside.">قرّب وشوف بنفسك: أكمام مطاطية، قبعة مبطّنة، وفرو ناعم من الداخل.</p>
+    </header>
+    <div class="mat__rail" id="matRail"><!-- injected --></div>
+    <div class="mat__dots" id="matDots" aria-hidden="true"></div>
   </div>
 </section>
 
@@ -549,7 +564,7 @@
       <h4 data-ar="المتجر" data-en="Shop">المتجر</h4>
       <a href="#bundle" data-ar="طلب العائلة" data-en="Family order">طلب العائلة</a>
       <a href="#sizes" data-ar="دليل المقاسات" data-en="Size guide">دليل المقاسات</a>
-      <a href="#fabric" data-ar="الخامة" data-en="Fabric">الخامة</a>
+      <a href="#material" data-ar="الخامة" data-en="Fabric">الخامة</a>
     </nav>
 
     <nav class="ftr__col" aria-label="Help">
@@ -711,7 +726,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/data.js?v=47"></script>
-<script src="js/app.js?v=45"></script>
+<script src="js/app.js?v=46"></script>
 <script src="js/track.js?v=3" defer></script>
 <script src="js/chat.js?v=5" defer></script>
 <script src="js/weather.js?v=3" defer></script>

@@ -757,42 +757,38 @@ html[dir="rtl"] .edc:hover .edc__go::after{ transform:translateX(-4px); }
 .pc__art .shot.swapping{ opacity:0; }
 .pc:hover .pc__art .shot{ transform:scale(1.06); }
 
-/* Swipe gallery: model shot, then cuff / hood / lining close-ups. */
-.pc__art{ display:block; }
-.pc__rail{
-  display:flex; width:100%; height:100%;
-  overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory;
-  overscroll-behavior-x:contain; scrollbar-width:none; border-radius:var(--r-l);
-  -webkit-overflow-scrolling:touch;
+/* =========================================================
+   MATERIAL — cuff / hood / lining close-ups (js renderMaterial)
+   Side by side on wider screens, a swipe row with dots on phones.
+   ========================================================= */
+.mat{ padding-block:clamp(48px,7vw,96px) clamp(16px,3vw,40px); }
+.mat .sec-h{ margin-block-end:clamp(22px,3vw,36px); }
+/* capped width keeps the row short, so the order card is close below */
+.mat__rail{ display:grid; grid-template-columns:repeat(3,1fr); gap:clamp(12px,1.6vw,20px); max-width:960px; margin-inline:auto; }
+.mat__i{
+  position:relative; margin:0; aspect-ratio:4/5; overflow:hidden;
+  border-radius:var(--r-l); background:var(--ink-2,#13161D);
+  border:1px solid var(--line);
 }
-.pc__rail::-webkit-scrollbar{ display:none; }
-.pc__rail:focus-visible{ outline:2px solid var(--ed-acc); outline-offset:2px; }
-.pc__rail > *{ flex:0 0 100%; height:100%; scroll-snap-align:start; scroll-snap-stop:always; margin:0; position:relative; }
-.pc__rail .shot{ border-radius:0; }
-.pc:hover .pc__rail .shot{ transform:none; }
-.pc__det figcaption{
-  position:absolute; z-index:3; inset-inline:0; inset-block-end:0; padding:28px 14px 30px;
-  font-size:.8125rem; font-weight:700; text-align:center; color:#fff;
-  background:linear-gradient(to top,rgba(0,0,0,.62),transparent);
+.mat__i img{ display:block; width:100%; height:100%; object-fit:cover; }
+.mat__i figcaption{
+  position:absolute; inset-inline:0; inset-block-end:0; padding:40px 16px 16px;
+  font-size:clamp(.875rem,1.1vw,1rem); font-weight:700; text-align:center; color:#fff;
+  background:linear-gradient(to top,rgba(0,0,0,.7),transparent);
 }
-.pc__dots{
-  position:absolute; inset-block-end:10px; inset-inline:0; z-index:2;
-  display:flex; justify-content:center; gap:6px; pointer-events:none;
+.mat__dots{ display:none; }
+@media (max-width:767px){
+  .mat__rail{
+    display:flex; gap:12px; overflow-x:auto; scroll-snap-type:x mandatory;
+    overscroll-behavior-x:contain; scrollbar-width:none;
+    margin-inline:calc(var(--gut) * -1); padding-inline:var(--gut); scroll-padding-inline:var(--gut);
+  }
+  .mat__rail::-webkit-scrollbar{ display:none; }
+  .mat__i{ flex:0 0 80%; scroll-snap-align:start; }
+  .mat__dots{ display:flex; justify-content:center; gap:6px; margin-block-start:14px; }
+  .mat__dots i{ width:6px; height:6px; border-radius:99px; background:color-mix(in srgb,var(--txt,#fff) 30%,transparent); transition:width .25s,background .25s; }
+  .mat__dots i.on{ width:18px; background:var(--ed-acc,#fff); }
 }
-.pc__dots i{ width:6px; height:6px; border-radius:99px; background:rgba(255,255,255,.5); box-shadow:0 1px 3px rgba(0,0,0,.4); transition:width .25s,background .25s; }
-.pc__dots i.on{ width:18px; background:#fff; }
-.pc__nav{
-  position:absolute; inset-block-start:50%; z-index:2; translate:0 -50%;
-  width:38px; height:38px; display:grid; place-items:center; border-radius:50%; cursor:pointer;
-  color:#fff; background:rgba(10,12,16,.55); border:1px solid rgba(255,255,255,.18);
-  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
-  transition:opacity .25s;
-}
-.pc__nav--prev{ inset-inline-start:10px; }
-.pc__nav--next{ inset-inline-end:10px; }
-html[dir="rtl"] .pc__nav svg{ transform:scaleX(-1); }
-.pc--first .pc__nav--prev, .pc--last .pc__nav--next{ opacity:0; pointer-events:none; }
-.pc__nav:focus-visible{ outline:2px solid var(--ed-acc); outline-offset:2px; }
 
 .pc__t{ font-size:1.3125rem; margin-block-end:5px; }
 .pc__d{ font-size:0.8438rem; color:var(--mut); margin-block-end:15px; }
