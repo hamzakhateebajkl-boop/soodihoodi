@@ -32,7 +32,7 @@
   var PIX = {
     meta: "1452624470352088",
     tiktok: "DC187L3C77U4QHD87QN0",
-    snap: "db9e9148-853e-4689-8a8d-1edf5c2cba8a"
+    snap: "5945c8d1-c1e8-42b5-9585-515666ff3401"   // pixel of the Sanadeeg L.L.C-FZ Snapchat account (7 Dec 2026)
   };
   var GTAG = "GTM-NPLDS4ZR";   // Google tag of the Analytics property "soodihoodi.com" (measurement ID G-2RXSLKK646)
   var CLARITY = "";            // Microsoft Clarity project ID. Empty until the project exists.
