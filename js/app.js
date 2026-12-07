@@ -640,7 +640,7 @@
       state.build = [];
       toast(tf("bldAdded", { n }));
       leaveFam();
-      openCart(true);
+      if (!offerAfterAdd(() => openCart(true))) openCart(true);
     });
   }
 
@@ -702,9 +702,11 @@
   /* =========================================================
      FIRST-VISIT OFFER
      ========================================================= */
+  let offerThen = null;   // what to do once the sheet closes (see offerAfterAdd)
   function openOffer(open) {
     const el = $("#offer");
     if (!el) return;
+    const wasOpen = el.classList.contains("open");
     el.classList.toggle("open", open);
     el.setAttribute("aria-hidden", String(!open));
     $("#scrim").hidden = !open;
@@ -714,7 +716,29 @@
       const im = $("#offerImg");
       if (im) { im.src = OFFER.img || e.card || e.img; im.alt = ""; }
       setTimeout(() => $("#offerName")?.focus(), 380);
+    } else if (wasOpen && offerThen) {
+      const next = offerThen;
+      offerThen = null;
+      next();
     }
+  }
+
+  /* The sign-up sheet opens once, right after the first add to basket
+     (his call, 7 Dec 2026), never on a timer or on scroll: someone who has
+     just put a hoodie in the basket has a reason to want the code. `then`
+     runs when the sheet closes, whichever way. Returns false when the sheet
+     is not going to open, so the caller carries on by itself. */
+  function offerAfterAdd(then) {
+    if (!$("#offer") || typeof OFFER === "undefined" || !OFFER.enabled || seenOffer()) return false;
+    if (document.documentElement.classList.contains("gated")) return false;
+    offerThen = then || null;
+    setTimeout(() => {
+      if (seenOffer() || $("#offer").classList.contains("open")) return;
+      if ($("#cart").classList.contains("open") || $("#teamSheet").classList.contains("open")) { offerThen = null; return; }
+      if (window.SHT && window.SHT.event) window.SHT.event("offer_after_add", { edition: state.edition });
+      openOffer(true);
+    }, 450);
+    return true;
   }
 
   function seenOffer() {
@@ -777,16 +801,6 @@
     });
     $("#offerGo")?.addEventListener("click", () => openOffer(false));
 
-    if (seenOffer()) return;
-    setTimeout(() => {
-      // Never interrupt someone mid-task: not while the cart, team sheet or
-      // the gate is up, and not once they've already started shopping.
-      if (document.documentElement.classList.contains("gated")) return;
-      if ($("#cart").classList.contains("open")) return;
-      if ($("#teamSheet").classList.contains("open")) return;
-      if (state.cart.length) return;
-      openOffer(true);
-    }, OFFER.delayMs);
   }
 
   /* =========================================================
@@ -915,8 +929,19 @@
     );
   }
 
+  /* First-screen order strip (phones): what it is, lowest price in the
+     visitor's currency, free delivery, one button to the order section. */
+  function renderBuyRow() {
+    const el = $("#buyRowS");
+    if (!el) return;
+    const p = prod("classic");
+    const low = Math.min(...p.sizes.map((sz) => unitPrice("classic", sz)));
+    el.textContent = tf("buyFrom", { p: money(low) });
+  }
+
   function renderShop() {
     renderMaterial();
+    renderBuyRow();
     const grid = $("#shopGrid");
     if (!grid) return;
 
@@ -976,6 +1001,7 @@
         const size = state.picked[pid];
         if (!size) return toast(t("chooseSize"));
         addToCart(pid, size);
+        offerAfterAdd(() => openCart(true));
       });
     });
 
@@ -1735,6 +1761,10 @@
 
     offerInit();
     obarInit();
+    // first-screen order strip: count the taps, to compare with the old page
+    $("#buyRow")?.addEventListener("click", () => {
+      if (window.SHT && window.SHT.event) window.SHT.event("hero_order_tap", { edition: state.edition });
+    });
     famInit();
     $("#shopTeam")?.addEventListener("click", () => openTeamSheet(true));
     cineInit();

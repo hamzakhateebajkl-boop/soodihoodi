@@ -2273,3 +2273,41 @@ html[data-lang="en"] .offer__form > .offer__btn{ font-size:0.9375rem; }
 .real__stars{ display:block; color:#F2B233; letter-spacing:.12em; font-size:1.05rem; margin-block-end:8px; }
 .real__q p{ font-size:clamp(1rem,1.4vw,1.15rem); font-weight:600; color:var(--txt); line-height:1.8; margin:0; }
 .real__q cite{ display:block; margin-block-start:8px; font-style:normal; font-size:.9rem; color:var(--mut); }
+
+/* =========================================================
+   FIRST-SCREEN ORDER STRIP  (phones and tablets, 7 Dec 2026)
+   Nine in ten ad visitors never scroll, and the first screen had no
+   price and no order button. This strip sits on the foot of the hero
+   photo: what it is, the lowest price, free delivery, one button.
+   ========================================================= */
+.buyrow{ display:none; }
+@media (max-width:1023px){
+  .bigstage{ height:clamp(320px,56vh,620px); }
+  .hero__foot{ gap:14px; margin-block-start:clamp(-64px,-6vh,-30px); }
+  .buyrow{
+    display:flex; align-items:center; gap:12px;
+    width:100%; max-width:520px; padding:10px 10px 10px 16px;
+    border-radius:20px; text-align:start; color:var(--txt);
+    background:color-mix(in srgb,var(--ink-1) 88%,transparent);
+    border:1px solid color-mix(in srgb,var(--ed-acc) 45%,var(--line));
+    box-shadow:0 14px 34px -14px rgba(0,0,0,.7);
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+  }
+  html[dir="rtl"] .buyrow{ padding:10px 16px 10px 10px; }
+  .buyrow__txt{ display:grid; gap:2px; min-width:0; flex:1 1 auto; }
+  .buyrow__txt b{ font-family:var(--disp); font-size:1rem; font-weight:700; line-height:1.35; }
+  .buyrow__txt small{ font-size:0.78rem; color:var(--mut); line-height:1.45; }
+  .buyrow__cta{
+    flex:none; padding:13px 20px; border-radius:99px;
+    background:var(--ed); color:var(--ed-fg);
+    font-size:0.9375rem; font-weight:700; white-space:nowrap;
+    transition:background .7s var(--ease),color .3s;
+  }
+}
+
+
+/* The cookie bar sat on top of the sign-up sheet's button and the basket's
+   pay button on a first visit (7 Dec 2026). It steps aside while either is
+   open and comes back when they close. */
+.offer.open ~ #shConsent,
+.cart.open ~ #shConsent{ display:none !important; }

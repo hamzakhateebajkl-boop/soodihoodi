@@ -32,7 +32,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@100..900&family=Archivo:wdth,wght@62..125,400..900&family=Lalezar&family=Bungee&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=59">
+<link rel="stylesheet" href="css/styles.css?v=61">
 <link rel="stylesheet" href="css/weather.css?v=3">
 </head>
 <body>
@@ -144,6 +144,15 @@
   </div>
 
   <div class="wrap hero__foot">
+    <!-- Phones only: what it is, the price and one order button on the first
+         screen. Text sits in leaf spans because applyLang() rewrites [data-ar]. -->
+    <a href="#shop" class="buyrow rv" id="buyRow" style="--d:60ms">
+      <span class="buyrow__txt">
+        <b data-ar="هودي بطانية بألوان فريقك" data-en="A blanket hoodie in your team's colours">هودي بطانية بألوان فريقك</b>
+        <small id="buyRowS"></small>
+      </span>
+      <span class="buyrow__cta" data-ar="اطلب الآن" data-en="Order now">اطلب الآن</span>
+    </a>
     <p class="teampick__hd rv" style="--d:100ms">
       <span class="teampick__title" data-ar="اختر فريقك" data-en="Pick your team">اختر فريقك</span>
       <em class="teampick__hint" data-ar="اضغط اللون أو اسحب الصورة — والموقع كله يتغيّر معك" data-en="Tap a colour or swipe the photo — the whole page re-themes">اضغط اللون أو اسحب الصورة — والموقع كله يتغيّر معك</em>
@@ -725,8 +734,8 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/data.js?v=47"></script>
-<script src="js/app.js?v=46"></script>
+<script src="js/data.js?v=49"></script>
+<script src="js/app.js?v=48"></script>
 <script src="js/track.js?v=4" defer></script>
 <script src="js/chat.js?v=5" defer></script>
 <script src="js/weather.js?v=3" defer></script>

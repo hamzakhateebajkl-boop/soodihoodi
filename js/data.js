@@ -127,7 +127,7 @@ const OFFER = {
   enabled: true,      // ON again 23 Nov 2026: sign-up code = 15% on FAMILY orders only (Shopify SOODI15: min 2 pieces, once per customer, no stacking with the family discount).
   pct: 15,
   minPieces: 2,        // the code needs this many pieces; keep level with chat-worker/worker.js (PAY.code)
-  delayMs: 8000,       // let them see the hero first
+  delayMs: 8000,       // not used since 7 Dec 2026: the sheet opens after the first add to basket
   code: "SOODI15",
   img: "img/offer-family.webp",  // the whole family, every edition, from the ad campaign     // Shopify discount: 15% off, one use per customer; shown right after sign-up
   /* Sign-ups go to the chat Worker, which forwards them to the team's
@@ -513,6 +513,7 @@ const T = {
   famCount:    { ar: "{n} قطع",                  en: "{n} pieces" },
   back:        { ar: "رجوع",                     en: "Back" },
   person:      { ar: "الشخص {n}",                en: "Person {n}" },
+  buyFrom:     { ar: "من {p} · توصيل مجاني لكل دول الخليج", en: "From {p} · free delivery across the GCC" },
   obarGo:      { ar: "ابدأ طلبك",                en: "Start your order" },
   obarSub:     { ar: "توصيل مجاني لفترة محدودة · وفّر حتى {pct}٪", en: "Free delivery, limited time · save up to {pct}%" },
   obarBtn:     { ar: "اطلب",                     en: "Order" },
