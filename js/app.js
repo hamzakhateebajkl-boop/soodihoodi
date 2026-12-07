@@ -1317,6 +1317,7 @@
     const c = state.cart.map((l) => `${l.ed}-${l.size}-${l.qty}`).join(".");
     return `https://soodihoodi.com/pay/?c=${c}&cur=${state.cur}${state.lang === "en" ? "&l=en" : ""}${codeValid() ? "&code=" + encodeURIComponent(state.code) : ""}`;
   }
+  window.shWaOrder = () => whatsappOrder();
   function whatsappOrder() {
     if (!SALLA.whatsapp || !state.cart.length) return false;
     const en = state.lang === "en";

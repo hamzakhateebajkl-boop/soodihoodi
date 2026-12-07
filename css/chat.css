@@ -18,6 +18,19 @@ html[dir="rtl"] .shc-fab{padding:14px 16px 14px 20px}
 .shc.open .shc-fab{opacity:0;pointer-events:none;transform:scale(.9)}
 @media (max-width:560px){.shc-fab .lbl{display:none}.shc-fab{padding:15px!important}}
 
+/* "Help with your order" → WhatsApp: a green pill beside the assistant button. */
+.shc-help{position:fixed;z-index:75;inset-block-end:calc(18px + env(safe-area-inset-bottom,0px));inset-inline-end:156px;
+  display:flex;align-items:center;gap:9px;text-decoration:none;cursor:pointer;
+  background:#25D366;color:#06210F;font:700 15px/1 inherit;font-family:inherit;
+  padding:14px 18px 14px 16px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.06);
+  transition:transform .25s cubic-bezier(.22,.61,.36,1),opacity .2s}
+html[dir="rtl"] .shc-help{padding:14px 16px 14px 18px}
+html[data-lang="en"] .shc-help{inset-inline-end:166px}
+.shc-help:hover{transform:translateY(-2px)}
+.shc-help svg{width:22px;height:22px;flex:none}
+.shc.open .shc-help{opacity:0;pointer-events:none}
+@media (max-width:560px){.shc-help,html[data-lang="en"] .shc-help{inset-inline-end:98px;padding:15px 16px!important;font-size:14px}}
+
 .shc-panel{position:fixed;z-index:76;inset-block-end:18px;inset-inline-end:18px;width:min(390px,calc(100vw - 36px));height:min(600px,calc(100vh - 36px));
   display:flex;flex-direction:column;background:var(--c-ink2);color:var(--c-txt);border:1px solid var(--c-line);border-radius:24px;
   box-shadow:0 30px 80px rgba(0,0,0,.6);overflow:hidden;opacity:0;transform:translateY(16px) scale(.98);pointer-events:none;

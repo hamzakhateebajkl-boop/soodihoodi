@@ -1701,8 +1701,8 @@ html[dir="ltr"] .teamchip__bar{
   }
   /* keep the toast and the chat button clear of the bar */
   body.obar-on .toast{ inset-block-end:calc(86px + env(safe-area-inset-bottom)); }
-  body.obar-on .shc-fab{ inset-block-end:calc(86px + env(safe-area-inset-bottom)); }
-  .shc-fab{ transition:inset-block-end .34s var(--ease-o); }
+  body.obar-on .shc-fab, body.obar-on .shc-help{ inset-block-end:calc(86px + env(safe-area-inset-bottom)); }
+  .shc-fab, .shc-help{ transition:inset-block-end .34s var(--ease-o); }
   /* the footer's last line must not end up under the bar */
   .ftr{ padding-block-end:calc(84px + env(safe-area-inset-bottom)); }
 }

@@ -17,6 +17,8 @@
 
   var T = {
     fab:      { ar: "اسألنا",                          en: "Ask us" },
+    help:     { ar: "مساعدة في الطلب",                  en: "Help with your order" },
+    helpMsg:  { ar: "هلا SoodiHoodi، أبي مساعدة في الطلب 🧡", en: "Hi SoodiHoodi, I'd like help with my order" },
     title:    { ar: "مساعد SoodiHoodi",                en: "SoodiHoodi assistant" },
     status:   { ar: "يرد فوراً · مقاسات، توصيل، استرجاع", en: "Instant replies · sizes, delivery, returns" },
     hello:    { ar: "هلا والله! أنا مساعد SoodiHoodi. اسألني عن المقاسات، الإصدارات، التوصيل أو الاسترجاع، وأنا حاضر.",
@@ -56,13 +58,14 @@
 
   // stylesheet
   var css = document.createElement("link");
-  css.rel = "stylesheet"; css.href = "/css/chat.css?v=2";
+  css.rel = "stylesheet"; css.href = "/css/chat.css?v=3";
   document.head.appendChild(css);
 
   // DOM
   var box = document.createElement("div");
   box.className = "shc";
   box.innerHTML =
+    '<a class="shc-help" target="_blank" rel="noopener">' + ICON.wa + '<span data-k="help"></span></a>' +
     '<button class="shc-fab" type="button" aria-haspopup="dialog" aria-expanded="false">' + ICON.chat +
       '<span class="lbl" data-k="fab"></span><span class="dot" aria-hidden="true"></span></button>' +
     '<section class="shc-panel" role="dialog" aria-modal="false" aria-labelledby="shcTitle">' +
@@ -82,7 +85,7 @@
       log = box.querySelector(".shc-log"), chips = box.querySelector(".shc-chips"),
       form = box.querySelector(".shc-f"), input = box.querySelector(".shc-in"),
       sendBtn = box.querySelector(".shc-send"), waHd = box.querySelector(".shc-wahd"),
-      closeBtn = box.querySelector(".shc-x");
+      closeBtn = box.querySelector(".shc-x"), help = box.querySelector(".shc-help");
 
   var history = [];
   try { history = JSON.parse(sessionStorage.getItem(CHAT.storageKey) || "[]"); } catch (e) { history = []; }
@@ -153,6 +156,7 @@
     closeBtn.setAttribute("aria-label", t("close"));
     waHd.setAttribute("aria-label", t("waTitle")); waHd.title = t("waTitle");
     waHd.href = waLink("");
+    help.href = "https://wa.me/" + CHAT.whatsapp + "?text=" + encodeURIComponent(t("helpMsg"));
     fab.setAttribute("aria-label", t("fab"));
     log.innerHTML = "";
     bubble("assistant", t("hello"));
@@ -283,6 +287,13 @@
   function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 110) + "px"; }
 
   fab.addEventListener("click", function () { open(true); });
+  /* "Help with your order" → WhatsApp. With items in the cart, app.js sends
+     the full order + a pay link (and tracks Contact itself); otherwise this
+     opens a plain help message. */
+  help.addEventListener("click", function (e) {
+    if (window.shWaOrder && window.shWaOrder()) { e.preventDefault(); return; }
+    try { window.SHT && window.SHT.track("Contact", {}); window.SHT && window.SHT.event("whatsapp_help"); } catch (x) {}
+  });
   closeBtn.addEventListener("click", function () { open(false); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && box.classList.contains("open")) open(false); });
   form.addEventListener("submit", function (e) { e.preventDefault(); ask(input.value); });
