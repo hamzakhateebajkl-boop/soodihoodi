@@ -1310,24 +1310,33 @@
      Demo mode until SALLA.domain + product sallaIds are filled.
      See README.md → "Wiring this storefront to Salla".
      ========================================================= */
-  // Sends the cart to the team's WhatsApp as a ready-made message.
+  // Sends the cart to the team's WhatsApp as a ready-made message. The message
+  // ends with a payment link for exactly this cart (pay/?c=...), so the team can
+  // send it straight back, or the customer can tap it and pay at once.
+  function payLink() {
+    const c = state.cart.map((l) => `${l.ed}-${l.size}-${l.qty}`).join(".");
+    return `https://soodihoodi.com/pay/?c=${c}&cur=${state.cur}${state.lang === "en" ? "&l=en" : ""}${codeValid() ? "&code=" + encodeURIComponent(state.code) : ""}`;
+  }
   function whatsappOrder() {
-    if (!SALLA.whatsapp) return false;
+    if (!SALLA.whatsapp || !state.cart.length) return false;
+    const en = state.lang === "en";
     const lines = state.cart.map((l) => {
       const p = prod(l.pid);
       const e = ed(l.ed);
-      return `• ${p.ar} — ${e.ar} — ${SIZES[l.size].ar} × ${l.qty} (${money(unitPrice(l.pid, l.size) * l.qty)})`;
+      return `• ${en ? p.en : p.ar} — ${en ? e.en : e.ar} — ${en ? SIZES[l.size].en : SIZES[l.size].ar} × ${l.qty} (${money(unitPrice(l.pid, l.size) * l.qty)})`;
     });
     const saving = bundleSaving();
     const msg = [
       t("waIntro"), "", ...lines, "",
       `${t("waTotal")}: ${money(cartTotal())}` +
-        (saving ? ` (${t("waBundle")})` : "")
+        (saving ? ` (${tf("waBundle", { pct: bundlePct() })})` : ""),
+      "", t("waPayLine"), payLink()
     ].join("\n");
     window.open(
       `https://wa.me/${SALLA.whatsapp}?text=${encodeURIComponent(msg)}`,
       "_blank", "noopener"
     );
+    track("Contact", state.cart);
     toast(t("waSent"));
     return true;
   }
@@ -1811,6 +1820,8 @@
       if ($("#offer").classList.contains("open")) { markOffer("dismissed"); openOffer(false); }
     });
     $("#checkout").addEventListener("click", checkout);
+    const waBtn = $("#cartWa");
+    if (waBtn) waBtn.addEventListener("click", () => { if (isOpen()) whatsappOrder(); });
     paymentReturn();
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {

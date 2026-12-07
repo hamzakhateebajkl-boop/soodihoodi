@@ -142,6 +142,7 @@
     AddToCart:        { meta: "AddToCart",        tt: "AddToCart",        snap: "ADD_CART",       ga: "add_to_cart" },
     InitiateCheckout: { meta: "InitiateCheckout", tt: "InitiateCheckout", snap: "START_CHECKOUT", ga: "begin_checkout" },
     Lead:             { meta: "Lead",             tt: "SubmitForm",       snap: "SIGN_UP",        ga: "generate_lead" },
+    Contact:          { meta: "Contact",          tt: "Contact",          snap: "CUSTOM_EVENT_1", ga: "whatsapp_order" },
     Purchase:         { meta: "Purchase",         tt: "CompletePayment",  snap: "PURCHASE",       ga: "purchase" }
   };
 

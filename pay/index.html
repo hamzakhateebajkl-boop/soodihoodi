@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#08090C">
+<title>الدفع · SoodiHoodi</title>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400..800&family=Archivo:wght@400..800&display=swap" rel="stylesheet">
+<!--
+  WhatsApp payment links.
+  /pay/?c=zaeem-adult-1.ameed-kids-2&cur=SAR[&l=en][&code=SOODI15]
+    opens a Stripe payment page for exactly those pieces (the chat Worker's /pay
+    prices the cart, applies the family discount and creates the order when paid).
+  /pay/ with no c= is the team's link maker: pick the pieces, copy the link,
+    paste it into the customer's WhatsApp chat.
+-->
+<style>
+  :root{ --ink:#08090C; --ink-2:#13161D; --ink-3:#1B1F28; --txt:#ECEEF2; --mut:#959CA8; --line:rgba(255,255,255,.12); --ed:#0B4EA2; --acc:#8FC2FF; --wa:#25D366; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; background:var(--ink); color:var(--txt); font-family:"Noto Kufi Arabic","Archivo",system-ui,sans-serif; }
+  body{ min-height:100vh; display:flex; justify-content:center; padding:28px 18px 60px; }
+  main{ width:100%; max-width:460px; }
+  .logo{ display:block; height:26px; margin:4px auto 26px; }
+  h1{ font-size:1.25rem; margin:0 0 6px; text-align:center; }
+  p{ line-height:1.7; }
+  .mut{ color:var(--mut); font-size:.85rem; text-align:center; margin:0 0 18px; }
+  .card{ background:var(--ink-2); border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:14px; }
+  .items{ list-style:none; padding:0; margin:0; }
+  .items li{ padding:8px 0; border-bottom:1px solid var(--line); font-size:.92rem; }
+  .items li:last-child{ border-bottom:0; }
+  .spin{ width:34px; height:34px; margin:10px auto 14px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--acc); animation:r 0.9s linear infinite; }
+  @keyframes r{ to{ transform:rotate(360deg); } }
+  .btn{ display:flex; align-items:center; justify-content:center; width:100%; padding:13px 16px; margin-top:10px; border-radius:999px; border:0; background:var(--ed); color:#fff; font:inherit; font-weight:700; font-size:.95rem; cursor:pointer; text-decoration:none; }
+  .btn--ghost{ background:transparent; border:1px solid var(--line); color:var(--txt); }
+  .btn--wa{ background:rgba(37,211,102,.1); border:1px solid var(--wa); color:#7BE3A3; }
+  .row{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1.15fr) 52px 38px; gap:6px; margin-bottom:8px; }
+  .row select{ padding:10px 6px; }
+  select, input{ width:100%; padding:10px 8px; border-radius:10px; border:1px solid var(--line); background:var(--ink-3); color:var(--txt); font:inherit; font-size:.85rem; }
+  .x{ border:1px solid var(--line); background:transparent; color:var(--mut); border-radius:10px; padding:0 10px; cursor:pointer; font:inherit; }
+  .two{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  label.s{ display:block; font-size:.75rem; color:var(--mut); margin:12px 0 4px; }
+  .out{ direction:ltr; text-align:left; word-break:break-all; font-family:"Archivo",monospace; font-size:.8rem; background:var(--ink-3); border:1px solid var(--line); border-radius:10px; padding:10px; margin-top:12px; }
+  .ok{ color:#7BE3A3; font-size:.8rem; text-align:center; min-height:1.2em; margin:8px 0 0; }
+  .marks{ display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:14px 0 0; direction:ltr; }
+  .marks span{ font-size:.7rem; font-weight:700; padding:3px 8px; border:1px solid var(--line); border-radius:6px; }
+  [hidden]{ display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="/img/logo.png" alt="SoodiHoodi">
+
+  <!-- Customer: opening the payment page for the pieces in the link -->
+  <section id="go" hidden>
+    <div class="card" style="text-align:center">
+      <div class="spin" id="spin"></div>
+      <h1 id="goTitle">نفتح لك صفحة الدفع الآمن…</h1>
+      <ul class="items" id="goItems" style="text-align:start;margin-top:12px"></ul>
+      <p class="mut" id="goNote" style="margin-top:12px">Apple Pay · Google Pay · فيزا · ماستركارد. التوصيل مجاني لكل دول الخليج.</p>
+      <div id="goFail" hidden>
+        <p id="goFailText">ما قدرنا نفتح صفحة الدفع.</p>
+        <button class="btn" id="retry" type="button">حاول مرة ثانية</button>
+        <a class="btn btn--wa" id="goWa" href="#">كلّمنا على واتساب</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Team: link maker -->
+  <section id="make" hidden>
+    <h1>رابط دفع للواتساب</h1>
+    <p class="mut">اختر القطع، انسخ الرابط، وأرسله للعميل. خصم العائلة يُحسب تلقائياً في صفحة الدفع.</p>
+    <div class="card">
+      <div id="rows"></div>
+      <button class="btn btn--ghost" id="add" type="button">+ قطعة ثانية</button>
+      <div class="two">
+        <div><label class="s" for="cur">العملة</label><select id="cur"></select></div>
+        <div><label class="s" for="lang">لغة صفحة الدفع</label><select id="lang"><option value="ar">عربي</option><option value="en">English</option></select></div>
+      </div>
+      <div class="out" id="link"></div>
+      <button class="btn" id="copy" type="button">نسخ الرابط</button>
+      <button class="btn btn--wa" id="share" type="button">أرسل الرسالة في واتساب</button>
+      <a class="btn btn--ghost" id="test" href="#" target="_blank" rel="noopener">افتح الرابط (تجربة)</a>
+      <p class="ok" id="okMsg" role="status"></p>
+    </div>
+    <div class="marks" aria-hidden="true"><span>VISA</span><span>Mastercard</span><span>Apple&nbsp;Pay</span><span>Google&nbsp;Pay</span></div>
+  </section>
+</main>
+
+<script src="/js/data.js?v=50"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var qs = new URLSearchParams(location.search);
+  var EDS = EDITIONS.map(function (e) { return { id: e.id, ar: e.ar, en: e.en }; });
+  var SZ = ["adult", "kids", "baby"];
+  var CURS = MARKETS.list.map(function (m) { return m.cur; });
+  var WA = (typeof SALLA !== "undefined" && SALLA.whatsapp) || "96876771754";
+  var edName = function (id, en) { var e = EDS.find(function (x) { return x.id === id; }); return e ? (en ? e.en : e.ar) : id; };
+  var szName = function (id, en) { return SIZES[id] ? (en ? SIZES[id].en : SIZES[id].ar) : id; };
+
+  // "zaeem-adult-1.ameed-kids-2" -> [{ed, size, qty}], or null if anything is off
+  function parse(c) {
+    if (!c || c.length > 300) return null;
+    var out = [];
+    var parts = c.split(".");
+    for (var i = 0; i < parts.length; i++) {
+      var m = /^([a-z]+)-(adult|kids|baby)-(\d{1,2})$/.exec(parts[i]);
+      if (!m || !EDS.some(function (e) { return e.id === m[1]; })) return null;
+      var q = +m[3];
+      if (q < 1 || q > 10) return null;
+      out.push({ ed: m[1], size: m[2], qty: q });
+    }
+    return out.length && out.length <= 10 ? out : null;
+  }
+
+  /* ---------- customer: straight to the payment page ---------- */
+  function go(items) {
+    var en = qs.get("l") === "en";
+    var cur = (qs.get("cur") || "SAR").toUpperCase();
+    if (CURS.indexOf(cur) < 0) cur = "SAR";
+    var code = (qs.get("code") || "").slice(0, 20);
+    if (en) {
+      document.documentElement.lang = "en"; document.documentElement.dir = "ltr";
+      $("#goTitle").textContent = "Opening the secure payment page…";
+      $("#goNote").textContent = "Apple Pay · Google Pay · Visa · Mastercard. Free delivery to all GCC countries.";
+      $("#goFailText").textContent = "We couldn't open the payment page.";
+      $("#retry").textContent = "Try again";
+      $("#goWa").textContent = "Message us on WhatsApp";
+    }
+    $("#go").hidden = false;
+    $("#goItems").innerHTML = "";
+    items.forEach(function (l) {
+      var li = document.createElement("li");
+      li.textContent = edName(l.ed, en) + " · " + szName(l.size, en) + " × " + l.qty;
+      $("#goItems").appendChild(li);
+    });
+    var waText = (en ? "Hi! The payment link didn't open for me: " : "السلام عليكم، رابط الدفع ما فتح معي: ") + location.href;
+    $("#goWa").href = "https://wa.me/" + WA + "?text=" + encodeURIComponent(waText);
+
+    function attempt() {
+      $("#goFail").hidden = true; $("#spin").hidden = false;
+      fetch(STRIPE_PAY.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cur: cur, lang: en ? "en" : "ar", items: items, code: code })
+      }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (x) {
+          if (x.ok && x.d.url && /^https:\/\/checkout\.stripe\.com\//.test(x.d.url)) { location.replace(x.d.url); return; }
+          throw new Error("no_url");
+        })
+        .catch(function () { $("#spin").hidden = true; $("#goFail").hidden = false; });
+    }
+    $("#retry").addEventListener("click", attempt);
+    attempt();
+  }
+
+  /* ---------- team: link maker ---------- */
+  function make() {
+    $("#make").hidden = false;
+    $("#cur").innerHTML = MARKETS.list.map(function (m) {
+      return '<option value="' + m.cur + '"' + (m.cur === "SAR" ? " selected" : "") + ">" + m.nameAr + " · " + m.ar + "</option>";
+    }).join("");
+    var rows = $("#rows");
+    function row(ed, size, qty) {
+      var d = document.createElement("div");
+      d.className = "row";
+      d.innerHTML =
+        '<select class="ed">' + EDS.map(function (e) { return '<option value="' + e.id + '">' + e.ar + "</option>"; }).join("") + "</select>" +
+        '<select class="sz">' + SZ.map(function (s) { return '<option value="' + s + '">' + SIZES[s].ar + "</option>"; }).join("") + "</select>" +
+        '<input class="q" type="number" min="1" max="10" value="1" inputmode="numeric" aria-label="العدد">' +
+        '<button class="x" type="button" aria-label="حذف">✕</button>';
+      if (ed) d.querySelector(".ed").value = ed;
+      if (size) d.querySelector(".sz").value = size;
+      if (qty) d.querySelector(".q").value = qty;
+      d.querySelector(".x").addEventListener("click", function () { if (rows.children.length > 1) { d.remove(); update(); } });
+      d.addEventListener("input", update); d.addEventListener("change", update);
+      rows.appendChild(d);
+    }
+    function link() {
+      var parts = [].map.call(rows.children, function (d) {
+        var q = Math.max(1, Math.min(10, parseInt(d.querySelector(".q").value, 10) || 1));
+        return d.querySelector(".ed").value + "-" + d.querySelector(".sz").value + "-" + q;
+      });
+      var l = $("#lang").value === "en" ? "&l=en" : "";
+      return "https://soodihoodi.com/pay/?c=" + parts.join(".") + "&cur=" + $("#cur").value + l;
+    }
+    function message() {
+      var en = $("#lang").value === "en";
+      return en
+        ? "Here is the payment link for your SoodiHoodi order:\n" + link() + "\n\nPay with Apple Pay, Google Pay or a Visa/Mastercard card. Free delivery to all GCC countries."
+        : "هذا رابط الدفع لطلبك من SoodiHoodi:\n" + link() + "\n\nتقدر تدفع بـ Apple Pay أو Google Pay أو بطاقة فيزا/ماستركارد. التوصيل مجاني لكل دول الخليج.";
+    }
+    function update() { var u = link(); $("#link").textContent = u; $("#test").href = u; $("#okMsg").textContent = ""; }
+    $("#add").addEventListener("click", function () { row(); update(); });
+    $("#cur").addEventListener("change", update); $("#lang").addEventListener("change", update);
+    $("#copy").addEventListener("click", function () {
+      var u = link();
+      (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () {
+        $("#okMsg").textContent = "تم نسخ الرابط ✓";
+      }).catch(function () { $("#okMsg").textContent = "انسخ الرابط من المربع فوق."; });
+    });
+    $("#share").addEventListener("click", function () {
+      window.open("https://wa.me/?text=" + encodeURIComponent(message()), "_blank", "noopener");
+    });
+    // Pre-fill from ?c= when the team opens /pay/?edit=1&c=...
+    var pre = parse(qs.get("c"));
+    if (pre) pre.forEach(function (l) { row(l.ed, l.size, l.qty); }); else row();
+    update();
+  }
+
+  var items = parse(qs.get("c"));
+  if (items && !qs.get("edit")) go(items); else make();
+})();
+</script>
+</body>
+</html>
