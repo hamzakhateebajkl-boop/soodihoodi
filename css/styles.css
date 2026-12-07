@@ -1048,6 +1048,11 @@ html[dir="rtl"] .cart{ transform:translateX(-100%); }
 .cart__split{ font-size:0.75rem; color:var(--mut); margin-block-end:14px; }
 .cart__split b{ color:var(--ed-acc); font-weight:600; }
 .cart__vat{ font-size:0.75rem; color:var(--mut); text-align:center; margin-block-start:10px; }
+.cart__pay{ margin-block-start:12px; text-align:center; }
+.cart__row[hidden], .cart__pay[hidden]{ display:none; }
+.cart__paymarks{ display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:0 0 8px; direction:ltr; }
+.cart__paymarks span{ font-size:0.6875rem; font-weight:700; letter-spacing:0.02em; color:var(--txt, #E9EDF3); padding:3px 8px; border:1px solid var(--line); border-radius:6px; background:rgba(255,255,255,0.04); }
+.cart__paynote{ margin:0 0 4px; font-size:0.75rem; line-height:1.55; color:var(--mut); }
 
 /* toast */
 .toast{

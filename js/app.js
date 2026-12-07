@@ -1217,6 +1217,8 @@
     go.dataset.ar = lbl.ar; go.dataset.en = lbl.en;
     go.textContent = lbl[state.lang];
     go.disabled = !state.cart.length || !isOpen();
+    const payInfo = $("#cartPay");
+    if (payInfo) payInfo.hidden = !isOpen();
 
     // free-shipping meter
     const left = Math.max(0, SALLA.freeShipping - total);
